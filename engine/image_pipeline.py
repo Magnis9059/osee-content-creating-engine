@@ -284,9 +284,15 @@ def composite_post_image(workspace_key, base_image_path, content_type='toefl', s
     base_img = proportional_fit(base_raw, (1080, 1350)).convert('RGBA')
     vis = ws['visual']
 
-    # For osee-digital, render the crisp brand horizontal bottom banner
+    # For osee-digital, render the crisp brand horizontal bottom banner ONLY if not already present
     if not vis.get('has_stamped_logos'):
-        if vis.get('has_custom_banner'):
+        # Check if base image already contains the green contact footer (e.g. from OSEE_Digital_September library)
+        # Sample bottom center pixel at y=1280
+        sample_bottom = base_img.getpixel((540, 1280))
+        # If green channel is high (>120) and red is low (<60), it already has the master footer banner
+        already_has_banner = (sample_bottom[1] > 120 and sample_bottom[0] < 60)
+        
+        if vis.get('has_custom_banner') and not already_has_banner:
             from PIL import ImageDraw, ImageFont
             banner_h = vis.get('banner_height', 70)
             banner = Image.new('RGB', (1080, banner_h), (0, 168, 132))
