@@ -1,7 +1,9 @@
 import os
 import re
 from PIL import Image, ImageOps
-from .config import LOGO_DIR, DOWNLOADS_DIR, WORKSPACES
+from .config import LOGO_DIR, DOWNLOADS_DIR, WORKSPACES, BASE_DIR
+
+ASSETS_DIR = os.path.join(BASE_DIR, 'assets')
 
 def crop_transparency(img):
     bbox = img.getbbox()
@@ -205,20 +207,34 @@ def resolve_visual_base(workspace_key, keyword="", topic="", index=0, exclude_fi
     alternating male and female characters across sequential posts while ensuring
     background sets strictly match the content subject matter and visual uniqueness.
     """
+    # Fallback to portable defaults in assets/visuals/defaults
+    default_map = {
+        'osee.co.id': os.path.join(ASSETS_DIR, 'visuals', 'defaults', 'osee_co_id_default.jpg'),
+        'one-stop-english-education': os.path.join(ASSETS_DIR, 'visuals', 'defaults', 'onestop_default.jpg'),
+        'osee-digital': os.path.join(ASSETS_DIR, 'visuals', 'defaults', 'osee_digital_default.jpg')
+    }
+
     catalog = VISUAL_CATALOG.get(workspace_key, [])
     if not catalog:
-        # Fallback to default configured brain files
-        default_map = {
-            'osee.co.id': r'C:\Users\Lenovo\.gemini\antigravity\brain\640e53ff-22a5-41d5-8111-2b58aad7508c\grad_osee_co_id_1791529869150.jpg',
-            'one-stop-english-education': r'C:\Users\Lenovo\.gemini\antigravity\brain\640e53ff-22a5-41d5-8111-2b58aad7508c\new_onestop_1791529336561.jpg',
-            'osee-digital': r'C:\Users\Lenovo\.gemini\antigravity\brain\640e53ff-22a5-41d5-8111-2b58aad7508c\clean_digital_v2_1791529823992.jpg'
-        }
         return default_map.get(workspace_key), True
 
-    # Filter catalog items to those whose files actually exist on disk
-    valid_items = [item for item in catalog if os.path.exists(item['file'])]
+    # Filter catalog items to those whose files actually exist on disk, checking bundled assets
+    valid_items = []
+    for item in catalog:
+        item_copy = dict(item)
+        fpath = item_copy['file']
+        if os.path.exists(fpath):
+            valid_items.append(item_copy)
+        else:
+            # Check bundled visuals
+            bundled_alt = os.path.join(ASSETS_DIR, 'visuals', 'oseeco_sept', os.path.basename(fpath))
+            if os.path.exists(bundled_alt):
+                item_copy['file'] = bundled_alt
+                valid_items.append(item_copy)
+
     if not valid_items:
-        valid_items = catalog
+        def_file = default_map.get(workspace_key)
+        return def_file, True
 
     exclude_set = set(exclude_files or [])
 
@@ -297,9 +313,23 @@ def composite_post_image(workspace_key, base_image_path, content_type='toefl', s
             banner_h = vis.get('banner_height', 70)
             banner = Image.new('RGB', (1080, banner_h), (0, 168, 132))
             draw = ImageDraw.Draw(banner)
-            try:
-                font = ImageFont.truetype(r'C:\Windows\Fonts\segoeuib.ttf', 25)
-            except Exception:
+            font = None
+            font_candidates = [
+                os.path.join(ASSETS_DIR, 'fonts', 'segoeuib.ttf'),
+                os.path.join(ASSETS_DIR, 'fonts', 'arialbd.ttf'),
+                '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+                '/usr/share/fonts/truetype/freefont/FreeSansBold.ttf',
+                r'C:\Windows\Fonts\segoeuib.ttf',
+                r'C:\Windows\Fonts\arialbd.ttf'
+            ]
+            for fc in font_candidates:
+                if os.path.exists(fc):
+                    try:
+                        font = ImageFont.truetype(fc, 25)
+                        break
+                    except Exception:
+                        pass
+            if not font:
                 font = ImageFont.load_default()
             text = vis.get('footer_text', 'Konsultasi Automasi: WA 0856-4359-7072 | oseedigital.id | @osee_digital')
             bbox = draw.textbbox((0, 0), text, font=font)
