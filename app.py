@@ -233,6 +233,7 @@ async def api_create_workspace(
     schedule_days: str = Form("0,2,4"),
     schedule_hour: int = Form(10),
     banner_bg: str = Form("#00A884"),
+    design_style: str = Form("auto"),
     post_format: str = Form("single"),
     slide_count: int = Form(4),
     aspect_ratio: str = Form("4:5"),
@@ -292,6 +293,7 @@ async def api_create_workspace(
             "has_stamped_logos": False,
             "has_custom_banner": True,
             "show_banner": show_banner.lower() == "true",
+            "design_style": design_style,
             "banner_height": 70,
             "footer_text": footer_text,
             "custom_logo_path": custom_logo_path,
@@ -355,6 +357,7 @@ async def api_update_workspace_settings(
     schedule_days: str = Form("0,2,4"),
     schedule_hour: int = Form(10),
     banner_bg: str = Form("#00A884"),
+    design_style: str = Form("auto"),
     post_format: str = Form("single"),
     slide_count: int = Form(4),
     aspect_ratio: str = Form("4:5"),
@@ -397,6 +400,7 @@ async def api_update_workspace_settings(
     vis["logo_position"] = logo_position
     vis["logo_height"] = logo_height
     vis["show_banner"] = show_banner.lower() == "true"
+    vis["design_style"] = design_style
 
     if logo_file and logo_file.filename:
         logos_dir = os.path.join(BASE_DIR, "assets", "logos")
@@ -606,6 +610,7 @@ def _render_draft_visuals(target_item: dict, ws_key: str) -> tuple[list[str], li
             output_prefix=prefix,
             content_type=ctype,
             stamp_footer=stamp_footer,
+            style_index=item_idx,
         )
     else:
         out_filename = f"{target_item['id']}_{ws_key.replace('.', '_')}.jpg"
@@ -616,6 +621,8 @@ def _render_draft_visuals(target_item: dict, ws_key: str) -> tuple[list[str], li
                 content_type=ctype,
                 stamp_footer=stamp_footer,
                 output_filename=out_filename,
+                content_data=content_data,
+                style_index=item_idx,
             )
         ]
     urls = [f"/outputs/{os.path.basename(p)}" for p in paths]

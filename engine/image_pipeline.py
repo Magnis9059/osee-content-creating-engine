@@ -340,7 +340,192 @@ def _place_logo(base_img, logo_img, position='top-left', canvas_size=(1080, 1350
     base_img.paste(logo_img, (max(0, x), max(0, y)), logo_img)
 
 
-def composite_post_image(workspace_key, base_image_path, content_type='toefl', stamp_footer=None, output_filename=None):
+DESIGN_STYLES = ('deep_gradient', 'clean_editorial', 'bento_grid', 'swiss_grid', 'dark_tech')
+
+
+def _get_brand_palette(vis: dict):
+    if vis.get('bg_bottom_blue'):
+        return (
+            _hex_to_rgb(vis['bg_bottom_blue'], (13, 53, 184)),
+            _hex_to_rgb(vis.get('headline_orange', '#FFA000'), (255, 160, 0)),
+            (10, 38, 135),
+        )
+    if vis.get('bg_white'):
+        return (
+            _hex_to_rgb(vis.get('headline_red', '#E01010'), (224, 16, 16)),
+            (17, 24, 39),
+            (153, 27, 27),
+        )
+    return (
+        _hex_to_rgb(vis.get('banner_bg', '#00A884'), (0, 168, 132)),
+        (17, 24, 39),
+        (6, 95, 70),
+    )
+
+
+def _draw_poster_text_overlay(base_img, vis: dict, content_data: dict, target_size=(1080, 1350), banner_h=0, style_index=0, design_style='auto'):
+    """
+    Render a clean, modern graphic poster from scratch across 5 rotating styles:
+    deep_gradient, clean_editorial, bento_grid, swiss_grid, dark_tech.
+    Returns (canvas, is_dark_bg).
+    """
+    from PIL import ImageDraw
+
+    cw, ch = target_size
+    headline = (content_data.get('headline') or 'INFO TERBARU').strip()
+    subheadline = (content_data.get('subheadline') or '').strip()
+    bullets = [b.strip() for b in (content_data.get('bullet_points') or []) if b and b.strip()][:4]
+    cta = (content_data.get('cta') or '').strip()
+
+    primary_rgb, accent_rgb, dark_bg = _get_brand_palette(vis)
+    style = design_style if design_style in DESIGN_STYLES else DESIGN_STYLES[style_index % len(DESIGN_STYLES)]
+    is_dark_bg = style in ('deep_gradient', 'dark_tech')
+
+    margin_x = 68
+    max_w = cw - (margin_x * 2)
+    logo_pos = vis.get('logo_position', 'top-left')
+    y_start = 150 if logo_pos in ('top-left', 'top-right') else 85
+
+    # 1. Background & decorative layer per style
+    if style == 'dark_tech':
+        canvas = Image.new('RGBA', target_size, (15, 23, 42, 255))
+        draw = ImageDraw.Draw(canvas)
+        for gx in range(0, cw, 90):
+            draw.line([(gx, 0), (gx, ch)], fill=(30, 41, 59, 140), width=1)
+        for gy in range(0, ch, 90):
+            draw.line([(0, gy), (cw, gy)], fill=(30, 41, 59, 140), width=1)
+        draw.rectangle([0, 0, cw, 14], fill=primary_rgb)
+        hl_rgb, sub_rgb = (255, 255, 255), (148, 163, 184)
+        card_fill, card_border = (30, 41, 59, 235), (primary_rgb[0], primary_rgb[1], primary_rgb[2], 140)
+        bullet_txt_rgb, num_bg_rgb, num_txt_rgb = (241, 245, 249), primary_rgb, (255, 255, 255)
+
+    elif style == 'swiss_grid':
+        canvas = Image.new('RGBA', target_size, (250, 249, 246, 255))
+        draw = ImageDraw.Draw(canvas)
+        for gx in range(margin_x, cw - margin_x + 1, 158):
+            draw.line([(gx, 0), (gx, ch)], fill=(226, 224, 218, 255), width=1)
+        draw.rectangle([0, 0, 22, ch], fill=primary_rgb)
+        hl_rgb, sub_rgb = (17, 24, 39), (71, 85, 105)
+        card_fill, card_border = (255, 255, 255, 255), (203, 213, 225, 255)
+        bullet_txt_rgb, num_bg_rgb, num_txt_rgb = (15, 23, 42), primary_rgb, (255, 255, 255)
+
+    elif style == 'bento_grid':
+        canvas = Image.new('RGBA', target_size, (241, 245, 249, 255))
+        draw = ImageDraw.Draw(canvas)
+        draw.rectangle([0, 0, cw, 14], fill=primary_rgb)
+        hl_rgb, sub_rgb = (15, 23, 42), (71, 85, 105)
+        card_fill, card_border = (255, 255, 255, 255), (226, 232, 240, 255)
+        bullet_txt_rgb, num_bg_rgb, num_txt_rgb = (30, 41, 59), primary_rgb, (255, 255, 255)
+
+    elif style == 'clean_editorial':
+        canvas = Image.new('RGBA', target_size, (248, 250, 252, 255))
+        draw = ImageDraw.Draw(canvas)
+        draw.rectangle([0, 0, cw, 18], fill=primary_rgb)
+        draw.ellipse([cw - 240, -120, cw + 120, 240], fill=(primary_rgb[0], primary_rgb[1], primary_rgb[2], 22))
+        hl_rgb, sub_rgb = primary_rgb, (51, 65, 85)
+        card_fill, card_border = (255, 255, 255, 255), (226, 232, 240, 255)
+        bullet_txt_rgb, num_bg_rgb, num_txt_rgb = (15, 23, 42), primary_rgb, (255, 255, 255)
+
+    else:  # deep_gradient
+        canvas = Image.new('RGBA', target_size, (primary_rgb[0], primary_rgb[1], primary_rgb[2], 255))
+        draw = ImageDraw.Draw(canvas)
+        for y in range(ch):
+            ratio = y / max(1, ch)
+            r = int(primary_rgb[0] * (1 - 0.38 * ratio) + dark_bg[0] * (0.38 * ratio))
+            g = int(primary_rgb[1] * (1 - 0.38 * ratio) + dark_bg[1] * (0.38 * ratio))
+            b = int(primary_rgb[2] * (1 - 0.38 * ratio) + dark_bg[2] * (0.38 * ratio))
+            draw.line([(0, y), (cw, y)], fill=(r, g, b, 255))
+        draw.ellipse([cw - 280, -100, cw + 140, 320], fill=(255, 255, 255, 18))
+        draw.ellipse([-140, ch - 380, 220, ch - 20], fill=(255, 255, 255, 14))
+        hl_rgb, sub_rgb = (255, 255, 255), (226, 232, 240)
+        card_fill, card_border = (dark_bg[0], dark_bg[1], dark_bg[2], 220), (255, 255, 255, 55)
+        bullet_txt_rgb = (255, 255, 255)
+        num_bg_rgb = accent_rgb
+        num_txt_rgb = (17, 24, 39) if accent_rgb == (255, 160, 0) else (255, 255, 255)
+
+    # 2. Header section (pill + headline + subheadline)
+    y_cur = y_start
+    kw_label = (content_data.get('keyword') or content_data.get('workspace') or 'INSIGHT').split('-')[0].strip()[:26].upper()
+    badge_font = _load_font(22)
+    bb = draw.textbbox((0, 0), kw_label, font=badge_font)
+    pill_w = (bb[2] - bb[0]) + 36
+    draw.rounded_rectangle([margin_x, y_cur, margin_x + pill_w, y_cur + 44], radius=22, fill=num_bg_rgb)
+    draw.text((margin_x + 18, y_cur + 9), kw_label, font=badge_font, fill=num_txt_rgb)
+    y_cur += 66
+
+    hl_font = _load_font(58)
+    for line in _wrap_text(draw, headline.upper(), hl_font, max_w)[:3]:
+        draw.text((margin_x, y_cur), line, font=hl_font, fill=hl_rgb)
+        y_cur += 70
+    y_cur += 12
+
+    if subheadline:
+        sub_font = _load_font(30)
+        for line in _wrap_text(draw, subheadline, sub_font, max_w)[:2]:
+            draw.text((margin_x, y_cur), line, font=sub_font, fill=sub_rgb)
+            y_cur += 40
+        y_cur += 22
+
+    draw.rounded_rectangle([margin_x, y_cur, margin_x + 110, y_cur + 6], radius=3, fill=primary_rgb if not is_dark_bg else num_bg_rgb)
+    y_cur += 30
+
+    # 3. Bullet layout: 2x2 Bento Grid vs Stacked Cards
+    bottom_limit = ch - banner_h - 150
+    if style == 'bento_grid' and len(bullets) >= 2:
+        gap = 20
+        col_w = (max_w - gap) // 2
+        card_h = min(210, max(150, (bottom_limit - y_cur - gap) // 2))
+        b_font = _load_font(24)
+        big_num_font = _load_font(36)
+        for idx, b in enumerate(bullets[:4]):
+            row, col = divmod(idx, 2)
+            bx = margin_x + col * (col_w + gap)
+            by = y_cur + row * (card_h + gap)
+            if by + card_h > bottom_limit + 20:
+                break
+            draw.rounded_rectangle([bx, by, bx + col_w, by + card_h], radius=20, fill=card_fill, outline=card_border, width=2)
+            draw.text((bx + 22, by + 18), f"0{idx+1}", font=big_num_font, fill=primary_rgb)
+            ty = by + 72
+            for bl in _wrap_text(draw, b, b_font, col_w - 44)[:3]:
+                draw.text((bx + 22, ty), bl, font=b_font, fill=bullet_txt_rgb)
+                ty += 31
+        y_cur += (2 if len(bullets) > 2 else 1) * (card_h + gap)
+    else:
+        bullet_font = _load_font(27)
+        num_font = _load_font(24)
+        for idx, b in enumerate(bullets, start=1):
+            b_lines = _wrap_text(draw, b, bullet_font, max_w - 96)[:2]
+            box_h = max(72, 28 + len(b_lines) * 34)
+            if y_cur + box_h > bottom_limit:
+                break
+            draw.rounded_rectangle(
+                [margin_x, y_cur, cw - margin_x, y_cur + box_h],
+                radius=18 if style != 'swiss_grid' else 6,
+                fill=card_fill,
+                outline=card_border,
+                width=2,
+            )
+            cx, cy = margin_x + 22, y_cur + (box_h - 38) // 2
+            draw.ellipse([cx, cy, cx + 38, cy + 38], fill=num_bg_rgb)
+            draw.text((cx + 12, cy + 5), str(idx), font=num_font, fill=num_txt_rgb)
+
+            ty = y_cur + (box_h - len(b_lines) * 34) // 2 - 2
+            for bl in b_lines:
+                draw.text((margin_x + 76, ty), bl, font=bullet_font, fill=bullet_txt_rgb)
+                ty += 34
+            y_cur += box_h + 15
+
+    if cta and y_cur + 64 <= ch - banner_h - 95:
+        cta_font = _load_font(24)
+        cta_lines = _wrap_text(draw, cta, cta_font, max_w - 40)[:1]
+        if cta_lines:
+            draw.rounded_rectangle([margin_x, y_cur + 6, cw - margin_x, y_cur + 58], radius=14, fill=num_bg_rgb)
+            draw.text((margin_x + 20, y_cur + 18), cta_lines[0], font=cta_font, fill=num_txt_rgb)
+
+    return canvas, is_dark_bg
+
+
+def composite_post_image(workspace_key, base_image_path, content_type='toefl', stamp_footer=None, output_filename=None, content_data=None, style_index=0):
     ws = get_workspace(workspace_key)
     if not ws:
         raise ValueError(f"Unknown workspace key: {workspace_key}")
@@ -355,8 +540,19 @@ def composite_post_image(workspace_key, base_image_path, content_type='toefl', s
     logo_h = int(vis.get('logo_height', 48) or 48)
     show_banner = vis.get('show_banner', True)
 
-    base_raw = Image.open(base_image_path).convert('RGB')
-    base_img = proportional_fit(base_raw, target_size).convert('RGBA')
+    # When content_data is provided, generate a clean graphic poster from scratch (never overlapping old poster text)
+    pre_banner_h = vis.get('banner_height', 70) if (not vis.get('has_stamped_logos') and vis.get('has_custom_banner') and show_banner) else 0
+    if content_data:
+        design_style = vis.get('design_style', 'auto')
+        base_img, is_dark_bg = _draw_poster_text_overlay(
+            None, vis, content_data, target_size=target_size, banner_h=pre_banner_h,
+            style_index=style_index, design_style=design_style,
+        )
+        use_light = not is_dark_bg
+    else:
+        base_raw = Image.open(base_image_path).convert('RGB')
+        base_img = proportional_fit(base_raw, target_size).convert('RGBA')
+        use_light = bool(vis.get('bg_white'))
 
     # For osee-digital & custom workspaces, render the crisp brand horizontal bottom banner ONLY if enabled & not already present
     if not vis.get('has_stamped_logos'):
@@ -398,13 +594,16 @@ def composite_post_image(workspace_key, base_image_path, content_type='toefl', s
     if logo_pos != 'none':
         hdr_conf = vis['header']
         main_logo_file = vis.get('custom_logo_path') if (vis.get('custom_logo_path') and os.path.exists(vis.get('custom_logo_path'))) else os.path.join(LOGO_DIR, hdr_conf['main'])
-        main_logo = scale_by_height(crop_transparency(Image.open(main_logo_file).convert('RGBA')), hdr_conf['height_main'])
+        main_logo_img = crop_transparency(Image.open(main_logo_file).convert('RGBA'))
+        if content_data and use_light and vis.get('bg_bottom_blue'):
+            main_logo_img = convert_to_black(main_logo_img)
+        main_logo = scale_by_height(main_logo_img, hdr_conf['height_main'])
 
         sec_logo_name = hdr_conf['secondary'].get(content_type.lower(), hdr_conf['secondary'].get('toefl'))
         sec_logo_file = os.path.join(LOGO_DIR, sec_logo_name)
         sec_logo_img = crop_transparency(Image.open(sec_logo_file).convert('RGBA'))
 
-        if workspace_key == 'one-stop-english-education' and content_type.lower() == 'toeic':
+        if (workspace_key == 'one-stop-english-education' and content_type.lower() == 'toeic') or (content_data and use_light and vis.get('bg_bottom_blue')):
             sec_logo_img = convert_to_black(sec_logo_img)
 
         sec_logo = scale_by_height(sec_logo_img, hdr_conf['height_sec'])
@@ -439,16 +638,16 @@ def composite_post_image(workspace_key, base_image_path, content_type='toefl', s
         ftr_left_img = crop_transparency(Image.open(ftr_left_file))
         ftr_right_img = crop_transparency(Image.open(ftr_right_file))
 
-        if ftr_conf.get('convert_black'):
+        if ftr_conf.get('convert_black') or (content_data and use_light):
             ftr_left_img = convert_to_black(ftr_left_img)
             ftr_right_img = convert_to_black(ftr_right_img)
 
         ftr_left = scale_by_height(ftr_left_img, ftr_conf['height'])
         ftr_right = scale_by_height(ftr_right_img, ftr_conf['height'])
 
-        fx, fy = ftr_conf['x'], ftr_conf['y']
+        fx, fy = ftr_conf['x'], min(ftr_conf['y'], ch - ftr_left.height - 35)
         base_img.paste(ftr_left, (fx, fy), ftr_left)
-        ftr_rx = fx + ftr_left.width + ftr_conf['spacing']
+        ftr_rx = fx + ftr_left.width + max(28, ftr_conf['spacing'])
         ftr_ry = fy + (ftr_left.height - ftr_right.height) // 2
         base_img.paste(ftr_right, (ftr_rx, ftr_ry), ftr_right)
 
@@ -477,7 +676,7 @@ def _wrap_text(draw, text, font, max_width):
     return lines
 
 
-def composite_carousel_images(workspace_key, base_image_path, content_data, output_prefix, content_type='toefl', stamp_footer=None):
+def composite_carousel_images(workspace_key, base_image_path, content_data, output_prefix, content_type='toefl', stamp_footer=None, style_index=0):
     """Render multi-slide carousel images: Slide 1 cover + Slide 2..N bullet/CTA slides."""
     from PIL import ImageDraw
 
@@ -504,6 +703,8 @@ def composite_carousel_images(workspace_key, base_image_path, content_data, outp
             content_type=content_type,
             stamp_footer=stamp_footer,
             output_filename=slide1_name,
+            content_data=content_data,
+            style_index=style_index,
         )
     ]
 

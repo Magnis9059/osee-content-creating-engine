@@ -414,6 +414,17 @@
                     <p class="font-bold text-slate-800">Pengaturan Layout, Logo &amp; Format IG</p>
                     <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                         <div>
+                            <label class="font-semibold text-slate-700 block mb-1">Gaya Desain</label>
+                            <select x-model="editNicheForm.design_style" class="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white">
+                                <option value="auto">Auto Rotate (5 Gaya)</option>
+                                <option value="deep_gradient">Deep Brand Gradient</option>
+                                <option value="clean_editorial">Clean Light Editorial</option>
+                                <option value="bento_grid">Bento Grid 2x2</option>
+                                <option value="swiss_grid">Swiss Typographic</option>
+                                <option value="dark_tech">Dark Mode Tech</option>
+                            </select>
+                        </div>
+                        <div>
                             <label class="font-semibold text-slate-700 block mb-1">Format Post</label>
                             <select x-model="editNicheForm.post_format" class="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white">
                                 <option value="single">Single Post (1 Gambar)</option>
@@ -578,6 +589,7 @@
                     web: {{ (current_ws.contact or {}).get('web', '')|tojson }},
                     ig: {{ (current_ws.contact or {}).get('ig', '')|tojson }},
                     post_format: {{ (current_ws.visual or {}).get('post_format', 'single')|tojson }},
+                    design_style: {{ (current_ws.visual or {}).get('design_style', 'auto')|tojson }},
                     slide_count: {{ (current_ws.visual or {}).get('slide_count', 4)|tojson }},
                     aspect_ratio: {{ (current_ws.visual or {}).get('aspect_ratio', '4:5')|tojson }},
                     logo_position: {{ (current_ws.visual or {}).get('logo_position', 'top-left')|tojson }},
