@@ -1,229 +1,198 @@
-import os
 import json
 import datetime
 import urllib.request
-from bs4 import BeautifulSoup
-from .config import BRAIN_DIR
+import urllib.parse
+import xml.etree.ElementTree as ET
+from .config import get_workspace, get_workspaces, GEMINI_API_KEY, PREFERRED_IMAGE_MODEL
+from .database import get_workspace_trends_cache, save_workspace_trends_cache
 
-TRENDS_CACHE_FILE = os.path.join(BRAIN_DIR, "weekly_trends.json")
 
-def fetch_google_search_trends():
-    """Mengambil trending pencarian Indonesia dari Google Trends RSS feed."""
-    url = "https://trends.google.com/trending/rss?geo=ID"
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+def _build_queries_for_workspace(ws: dict) -> list[str]:
+    queries = ws.get("trend_queries") or []
+    if queries:
+        return [q.strip() for q in queries if q and q.strip()]
+    niche = ws.get("niche", "")
+    parts = [p.strip() for p in niche.split(",") if p.strip()]
+    return parts[:3] if parts else [ws.get("name", "bisnis indonesia")]
+
+
+def fetch_workspace_niche_news(ws: dict) -> list[dict]:
+    """Mengambil berita terkini dari Google News RSS khusus berdasarkan query niche workspace."""
+    queries = _build_queries_for_workspace(ws)
     items = []
-    try:
-        xml_content = urllib.request.urlopen(req, timeout=10).read()
-        soup = BeautifulSoup(xml_content, "xml")
-        for item in soup.find_all("item")[:10]:
-            title = item.find("title").get_text(strip=True) if item.find("title") else ""
-            approx_traffic = item.find("ht:approx_traffic").get_text(strip=True) if item.find("ht:approx_traffic") else ""
-            pub_date = item.find("pubDate").get_text(strip=True) if item.find("pubDate") else ""
-            if title:
-                items.append({
-                    "topic": title,
-                    "platform": "Google Search",
-                    "badge": f"{approx_traffic} searches" if approx_traffic else "Google Trends",
-                    "pub_date": pub_date
-                })
-    except Exception as e:
-        print(f"[trend_tracker] Error fetch Google Trends: {e}")
-    return items
+    seen_titles = set()
 
-def fetch_social_media_trends():
-    """Mengambil trending topik media sosial (X/Twitter, Threads, Instagram vibes di Indonesia)."""
-    url = "https://trends24.in/indonesia/"
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-    items = []
-    try:
-        html = urllib.request.urlopen(req, timeout=10).read()
-        soup = BeautifulSoup(html, "html.parser")
-        tags = [a.get_text(strip=True) for a in soup.select(".trend-card__list li a")][:12]
-        for tag in tags:
-            items.append({
-                "topic": tag,
-                "platform": "Social Media (X / Threads / IG)",
-                "badge": "Viral / Trending",
-                "pub_date": datetime.datetime.now().strftime("%Y-%m-%d")
-            })
-    except Exception as e:
-        print(f"[trend_tracker] Error fetch Social Trends: {e}")
-    return items
-
-def fetch_niche_news_trends():
-    """Mengambil berita terkini seputar beasiswa, rekrutmen BUMN, digitalisasi bisnis & teknologi."""
-    queries = [
-        "beasiswa BUMN karir",
-        "teknologi POS kasir digital bisnis"
-    ]
-    items = []
-    for q in queries:
+    for q in queries[:4]:
         encoded_q = urllib.parse.quote(q)
         url = f"https://news.google.com/rss/search?q={encoded_q}&hl=id&gl=ID&ceid=ID:id"
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
         try:
-            xml_content = urllib.request.urlopen(req, timeout=10).read()
-            soup = BeautifulSoup(xml_content, "xml")
-            for item in soup.find_all("item")[:4]:
-                title = item.find("title").get_text(strip=True) if item.find("title") else ""
-                # Clean source suffix like "- detikcom"
-                clean_title = title.split(" - ")[0] if " - " in title else title
-                if clean_title:
+            xml_content = urllib.request.urlopen(req, timeout=8).read()
+            root = ET.fromstring(xml_content)
+            for item in root.findall(".//item")[:5]:
+                title_el = item.find("title")
+                pub_el = item.find("pubDate")
+                title = title_el.text.strip() if (title_el is not None and title_el.text) else ""
+                clean_title = title.split(" - ")[0].strip() if " - " in title else title.strip()
+                pub_date = pub_el.text.strip() if (pub_el is not None and pub_el.text) else ""
+                if clean_title and clean_title.lower() not in seen_titles:
+                    seen_titles.add(clean_title.lower())
                     items.append({
                         "topic": clean_title,
-                        "platform": "Web & News Portal",
-                        "badge": "Berita Aktual",
-                        "pub_date": datetime.datetime.now().strftime("%Y-%m-%d")
+                        "query": q,
+                        "platform": "Google News Niche",
+                        "pub_date": pub_date or datetime.datetime.now().strftime("%Y-%m-%d"),
                     })
         except Exception as e:
-            print(f"[trend_tracker] Error fetch Niche News for {q}: {e}")
+            print(f"[trend_tracker] Error fetch Google News for '{q}': {e}")
+
     return items
 
-def map_trends_to_workspace_angles(workspace, trends_list):
+
+def _local_keyword_filter(ws: dict, raw_news: list[dict]) -> list[dict]:
+    """Fallback filter lokal berbasis kata kunci niche (tanpa memaksakan berita gosip/cuaca)."""
+    niche_tokens = set()
+    for src in [ws.get("niche", "")] + _build_queries_for_workspace(ws):
+        for tok in src.lower().replace("(", " ").replace(")", " ").replace(",", " ").replace("&", " ").split():
+            if len(tok) >= 3:
+                niche_tokens.add(tok)
+
+    matched = []
+    for item in raw_news:
+        title_lower = item["topic"].lower()
+        hits = sum(1 for tok in niche_tokens if tok in title_lower)
+        if hits >= 1:
+            matched.append({
+                "trend": item["topic"],
+                "platform": item.get("platform", "Google News Niche"),
+                "angle": f"Kaitkan topik '{item['topic'][:60]}' dengan solusi {ws['name']}",
+                "badge": f"Relevan ({item.get('query', 'Niche')})",
+                "suggested_keyword": item["topic"],
+                "suggested_headline": item["topic"][:36].upper(),
+                "suggested_subheadline": f"Insight terbaru seputar {item.get('query', ws['name'])}",
+                "cta": f"Pelajari selengkapnya di {ws.get('contact', {}).get('web', ws['name'])}!",
+                "relevance_score": min(10, 6 + hits),
+            })
+    return matched[:5]
+
+
+def filter_and_map_trends_with_ai(ws: dict, raw_news: list[dict]) -> tuple[list[dict], str]:
     """
-    Menghubungkan topik trending terkini ke angle konten OSEE tanpa mengubah aturan brand.
-    Menghasilkan rekomendasi angle yang siap langsung dipakai di tombol form.
+    Menyaring berita agar HANYA yang relevan dengan niche workspace yang masuk,
+    lalu mengubahnya menjadi angle konten siap pakai via Gemini.
     """
-    recommended = []
-    
-    if workspace == 'osee.co.id':
-        default_angles = [
-            {
-                "trend": "Trend Rekrutmen BUMN & Seleksi Karir 2026",
-                "platform": "Web & Karir",
-                "angle": "Bocoran Passing Grade TOEIC 2026: Strategi Lolos Tahap Berkas BUMN & Perbankan",
-                "badge": "Target Skor TOEIC 2026",
-                "suggested_keyword": "Bocoran Passing Grade TOEIC BUMN 2026",
-                "suggested_headline": "TARGET SKOR TOEIC 2026",
-                "suggested_subheadline": "Bocoran Passing Grade Rekrutmen BUMN & Perbankan!",
-                "cta": "Raih sertifikat resmi TOEIC berlisensi ETS dengan hasil instan di osee.co.id!"
-            },
-            {
-                "trend": "Update Pendaftaran Beasiswa Luar Negeri 2026",
-                "platform": "Pendidikan & Global",
-                "angle": "Panduan Skor TOEFL ITP untuk Syarat Beasiswa Kuliah & Karir Internasional",
-                "badge": "Beasiswa Unggulan 2026",
-                "suggested_keyword": "Syarat Skor TOEFL ITP Beasiswa 2026",
-                "suggested_headline": "BEASISWA UNGGULAN 2026!",
-                "suggested_subheadline": "Syarat Skor TOEFL ITP untuk Lolos Seleksi!",
-                "cta": "Ikuti Tes Resmi TOEFL ITP Berlisensi ETS di osee.co.id!"
-            }
-        ]
-    elif workspace == 'one-stop-english-education':
-        default_angles = [
-            {
-                "trend": "Pendaftaran Beasiswa LPDP Tahap Baru",
-                "platform": "Pendidikan Tinggi",
-                "angle": "Deadline Pendaftaran Beasiswa: Countdown Syarat TOEFL ITP Resmi ETS Barcode",
-                "badge": "Urgency Beasiswa LPDP",
-                "suggested_keyword": "Countdown Pendaftaran LPDP & TOEFL ITP Resmi",
-                "suggested_headline": "PERSIAPAN BEASISWA LPDP!",
-                "suggested_subheadline": "Amankan Sertifikat TOEFL ITP Berlisensi ETS Resmi Sekarang!",
-                "cta": "Daftar tes TOEFL ITP resmi online di One Stop English Education!"
-            },
-            {
-                "trend": "Tips Lolos Beasiswa S2/S3 Dalam & Luar Negeri",
-                "platform": "Edukasi & Kampus",
-                "angle": "Standar Skor Minimal TOEFL ITP S2/S3 & Cara Cepat Naikkan Nilai Section Structure",
-                "badge": "Skor Minimal LPDP",
-                "suggested_keyword": "Standar Skor Minimal TOEFL ITP S2 S3",
-                "suggested_headline": "SKOR TOEFL ITP MINIMAL LPDP",
-                "suggested_subheadline": "Target Skor Resmi Beasiswa LPDP & Kampus Top!",
-                "cta": "Konsultasi gratis & tes resmi di One Stop English Education!"
-            }
-        ]
-    else: # osee-digital
-        default_angles = [
-            {
-                "trend": "Efisiensi Operasional Bisnis & Tren Cloud POS 2026",
-                "platform": "Bisnis & Teknologi",
-                "angle": "Stop Selisih Stok Antar Cabang: Cara Central Kitchen ERP Mengotomasi Bahan Baku",
-                "badge": "Solusi F&B Multi-Outlet",
-                "suggested_keyword": "Central Kitchen ERP Anti Selisih Stok",
-                "suggested_headline": "KONTROL DAPUR PUSAT ANTI SELISIH",
-                "suggested_subheadline": "Otomatisasi Distribusi Bahan Baku Multi-Outlet Tanpa Selisih!",
-                "cta": "Konsultasikan implementasi custom ERP bisnis Anda bersama oseedigital.id!"
-            },
-            {
-                "trend": "Otomatisasi Sistem Pembayaran & Inventory Retail",
-                "platform": "Tech Retail",
-                "angle": "Kenapa Bisnis Berkembang Butuh Custom Software POS Terintegrasi Gudang",
-                "badge": "Custom Software Dev",
-                "suggested_keyword": "Integrasi POS dan Manajemen Gudang Retail",
-                "suggested_headline": "SISTEM POS TERINTEGRASI GUDANG",
-                "suggested_subheadline": "Pantau Penjualan & Stok Real-time dari Satu Layar!",
-                "cta": "Coba demo software terintegrasi bersama tim developer oseedigital.id!"
-            }
-        ]
+    if not raw_news:
+        return [], "empty"
 
-    # Tambahkan trend dinamis dari live social/search jika ada yang cocok
-    for t in trends_list[:6]:
-        topic_text = t.get("topic", "")
-        # Buat angle kreatif berbasis workspace
-        if workspace == 'osee.co.id':
-            angle_title = f"Trending Topik: '{topic_text}' — Pentingnya Skill Bahasa Inggris Global di Era Cepat"
-            badge = "Viral Trend x Karier"
-        elif workspace == 'one-stop-english-education':
-            angle_title = f"Perbincangan Hangat '{topic_text}' — Tingkatkan Percaya Diri Bahasa Inggris Kamu"
-            badge = "Trend x Edukasi"
-        else:
-            angle_title = f"Sorotan Tren '{topic_text}' — Transformasi Digital & Efisiensi Sistem Cepat Tanggap"
-            badge = "Trend x Digitalisasi"
-
-        default_angles.append({
-            "trend": topic_text,
-            "platform": t.get("platform", "Social Media"),
-            "angle": angle_title,
-            "badge": badge,
-            "suggested_keyword": topic_text,
-            "suggested_headline": f"TREN TERKINI: {topic_text[:28].upper()}",
-            "suggested_subheadline": f"Peluang & Strategi Cerdas {workspace.upper()} Menghadapi Tren Ini",
-            "cta": f"Pelajari strategi lengkapnya di {workspace}!"
-        })
-
-    return default_angles
-
-def get_weekly_trending_data(force_refresh=False):
-    """
-    Mengambil data tren mingguan. Menggunakan cache JSON mingguan jika masih segar (< 7 hari),
-    kecuali force_refresh=True.
-    """
-    now = datetime.datetime.now()
-    
-    if not force_refresh and os.path.exists(TRENDS_CACHE_FILE):
-        try:
-            with open(TRENDS_CACHE_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                updated_at_str = data.get("updated_at")
-                if updated_at_str:
-                    updated_at = datetime.datetime.fromisoformat(updated_at_str)
-                    # Cache valid selama 7 hari (mingguan)
-                    if (now - updated_at).days < 7:
-                        return data
-        except Exception as e:
-            print(f"[trend_tracker] Error reading cache: {e}")
-
-    # Jalankan scraping terkini
-    search_trends = fetch_google_search_trends()
-    social_trends = fetch_social_media_trends()
-    news_trends = fetch_niche_news_trends()
-
-    all_raw = search_trends + social_trends + news_trends
-
-    result = {
-        "updated_at": now.isoformat(),
-        "display_date": now.strftime("%d %b %Y %H:%M WIB"),
-        "total_trends": len(all_raw),
-        "search_trends": search_trends,
-        "social_trends": social_trends,
-        "news_trends": news_trends,
-        "raw_list": all_raw
-    }
+    if not GEMINI_API_KEY:
+        return _local_keyword_filter(ws, raw_news), "local_filter"
 
     try:
-        with open(TRENDS_CACHE_FILE, "w", encoding="utf-8") as f:
-            json.dump(result, f, indent=2, ensure_ascii=False)
-    except Exception as e:
-        print(f"[trend_tracker] Error saving cache: {e}")
+        from google import genai
+        from google.genai import types
 
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        headlines_text = "\n".join([f"- {it['topic']}" for it in raw_news[:20]])
+        web = (ws.get("contact") or {}).get("web") or ws["name"]
+
+        prompt = f"""Kamu adalah kurator tren konten untuk brand "{ws['name']}".
+Niche Brand: {ws['niche']}
+
+Berikut daftar berita mentah:
+{headlines_text}
+
+TUGAS:
+1. Saring HANYA berita yang benar-benar relevan dengan niche brand di atas (beri skor relevansi 1-10, BUANG yang < 7 seperti gosip, kriminal, cuaca, atau berita umum yang tidak nyambung).
+2. Pilih maksimal 5 berita paling relevan dan ubah menjadi angle konten siap pakai.
+Kembalikan HANYA JSON array valid berisi objek dengan key:
+[
+  {{
+    "trend": "Judul berita singkat",
+    "platform": "Google News Niche",
+    "angle": "1 kalimat angle konten spesifik untuk {ws['name']}",
+    "badge": "Label 2-3 kata",
+    "suggested_keyword": "Keyword singkat untuk form generate",
+    "suggested_headline": "HEADLINE KAPITAL MAKS 5 KATA",
+    "suggested_subheadline": "Subheadline 1 kalimat",
+    "cta": "CTA singkat menyebut {web}",
+    "relevance_score": 8
+  }}
+]
+Jika tidak ada berita yang relevan (>= 7), kembalikan array kosong []."""
+
+        resp = client.models.generate_content(
+            model=PREFERRED_IMAGE_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.3,
+            ),
+        )
+        angles = json.loads((resp.text or "[]").strip())
+        if isinstance(angles, list):
+            filtered = [a for a in angles if int(a.get("relevance_score", 8)) >= 7]
+            return filtered[:5], PREFERRED_IMAGE_MODEL
+    except Exception as e:
+        print(f"[trend_tracker] AI filter warning for {ws.get('slug', ws.get('name'))}: {e}")
+
+    return _local_keyword_filter(ws, raw_news), "local_filter"
+
+
+def get_workspace_trends(workspace_key: str, force_refresh: bool = False) -> dict:
+    """Mengambil tren relevan khusus workspace dari cache SQLite (7 hari) atau refresh baru."""
+    ws = get_workspace(workspace_key)
+    if not ws:
+        return {"workspace": workspace_key, "display_date": "-", "recommended_angles": [], "raw_news": [], "source": "none"}
+
+    now = datetime.datetime.now()
+    if not force_refresh:
+        cached = get_workspace_trends_cache(workspace_key)
+        if cached and cached.get("updated_at"):
+            try:
+                updated_at = datetime.datetime.fromisoformat(cached["updated_at"])
+                if (now - updated_at).days < 7:
+                    return cached
+            except Exception:
+                pass
+
+    raw_news = fetch_workspace_niche_news(ws)
+    angles, source = filter_and_map_trends_with_ai(ws, raw_news)
+
+    result = {
+        "workspace": workspace_key,
+        "updated_at": now.isoformat(),
+        "display_date": now.strftime("%d %b %Y %H:%M WIB"),
+        "recommended_angles": angles,
+        "raw_news": raw_news[:10],
+        "source": source,
+    }
+    save_workspace_trends_cache(workspace_key, result)
     return result
+
+
+def refresh_all_workspace_trends() -> dict:
+    """Dipanggil oleh APScheduler mingguan untuk memperbarui tren semua workspace."""
+    workspaces = get_workspaces()
+    summary = {}
+    for slug in workspaces:
+        res = get_workspace_trends(slug, force_refresh=True)
+        summary[slug] = len(res.get("recommended_angles", []))
+    return summary
+
+
+# Backward-compatible wrappers
+def get_weekly_trending_data(force_refresh: bool = False, workspace_key: str = "osee.co.id") -> dict:
+    data = get_workspace_trends(workspace_key, force_refresh=force_refresh)
+    return {
+        "updated_at": data.get("updated_at"),
+        "display_date": data.get("display_date"),
+        "total_trends": len(data.get("recommended_angles", [])),
+        "raw_list": data.get("raw_news", []),
+        "recommended_angles": data.get("recommended_angles", []),
+        "source": data.get("source", ""),
+    }
+
+
+def map_trends_to_workspace_angles(workspace: str, trends_list=None) -> list:
+    data = get_workspace_trends(workspace, force_refresh=False)
+    return data.get("recommended_angles", [])

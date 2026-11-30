@@ -156,57 +156,78 @@ def map_holidays_to_content_ideas(workspace_key: str, holidays: list):
     Rekomendasikan angle konten otomatis dari hari besar yang cocok dengan niche workspace.
     """
     recommended_angles = []
-    
+
+    def _make_item(h_name, date_str, angle, badge, cta):
+        return {
+            'holiday': h_name,
+            'holiday_name': h_name,
+            'date': date_str,
+            'angle': angle,
+            'suggested_badge': badge,
+            'suggested_keyword': f"{h_name} - {angle[:60]}",
+            'suggested_headline': f"SPESIAL {h_name.upper()[:28]}",
+            'suggested_subheadline': angle,
+            'cta': cta,
+        }
+
     for h in holidays:
         name = h['name'].lower()
         date_str = h['date']
-        
+
         if workspace_key == 'osee.co.id':
             if any(k in name for k in ['pemuda', 'sumpah pemuda', 'hardiknas', 'pahlawan', 'kemerdekaan', 'kebangkitan']):
-                recommended_angles.append({
-                    'holiday': h['name'],
-                    'date': date_str,
-                    'angle': f"Momentum {h['name']}: Wujudkan Mimpi Karier BUMN & Global Company dengan Sertifikasi Resmi TOEIC!",
-                    'suggested_badge': "Karier Impian 2026"
-                })
+                recommended_angles.append(_make_item(
+                    h['name'], date_str,
+                    f"Momentum {h['name']}: Wujudkan Mimpi Karier BUMN & Global Company dengan Sertifikasi Resmi TOEIC!",
+                    "Karier Impian 2026",
+                    "Ikuti Tes Resmi TOEIC/TOEFL Berlisensi ETS di osee.co.id!"
+                ))
             elif any(k in name for k in ['bank', 'korpri', 'listrik', 'buruh']):
-                recommended_angles.append({
-                    'holiday': h['name'],
-                    'date': date_str,
-                    'angle': f"Spesial {h['name']}: Bocoran Syarat Skor Bahasa Inggris Masuk Perbankan & BUMN Multinasional.",
-                    'suggested_badge': "Rekrutmen BUMN"
-                })
-                
+                recommended_angles.append(_make_item(
+                    h['name'], date_str,
+                    f"Spesial {h['name']}: Bocoran Syarat Skor Bahasa Inggris Masuk Perbankan & BUMN Multinasional.",
+                    "Rekrutmen BUMN",
+                    "Amankan sertifikat resmi TOEIC di osee.co.id!"
+                ))
+
         elif workspace_key == 'one-stop-english-education':
             if any(k in name for k in ['pendidikan', 'hardiknas', 'buku', 'guru', 'bahasa', 'pemuda', 'pahlawan']):
-                recommended_angles.append({
-                    'holiday': h['name'],
-                    'date': date_str,
-                    'angle': f"Memperingati {h['name']}: Level Up Skill Akademis & Skor TOEFL iBT/ITP untuk Beasiswa Prestige Top Dunia.",
-                    'suggested_badge': "Scholarship Hunter"
-                })
+                recommended_angles.append(_make_item(
+                    h['name'], date_str,
+                    f"Memperingati {h['name']}: Level Up Skill Akademis & Skor TOEFL iBT/ITP untuk Beasiswa Prestige Top Dunia.",
+                    "Scholarship Hunter",
+                    "Konsultasi gratis & daftar tes di One Stop English Education!"
+                ))
             elif any(k in name for k in ['kartini', 'perempuan', 'ibu']):
-                recommended_angles.append({
-                    'holiday': h['name'],
-                    'date': date_str,
-                    'angle': f"Spesial {h['name']}: Peluang Emas Beasiswa S2/S3 Luar Negeri Khusus Mahasiswi & Dosen.",
-                    'suggested_badge': "Women in Academia"
-                })
-                
+                recommended_angles.append(_make_item(
+                    h['name'], date_str,
+                    f"Spesial {h['name']}: Peluang Emas Beasiswa S2/S3 Luar Negeri Khusus Mahasiswi & Dosen.",
+                    "Women in Academia",
+                    "Persiapkan skor TOEFL resmi di One Stop English Education!"
+                ))
+
         elif workspace_key == 'osee-digital':
             if any(k in name for k in ['teknologi', 'hakteknas', 'koperasi', 'pelanggan', 'buruh', 'korpri']):
-                recommended_angles.append({
-                    'holiday': h['name'],
-                    'date': date_str,
-                    'angle': f"Refleksi {h['name']}: Tingkatkan Efisiensi Bisnis Operasional dengan Custom ERP & HRIS Modern.",
-                    'suggested_badge': "Transformasi Digital"
-                })
+                recommended_angles.append(_make_item(
+                    h['name'], date_str,
+                    f"Refleksi {h['name']}: Tingkatkan Efisiensi Bisnis Operasional dengan Custom ERP & HRIS Modern.",
+                    "Transformasi Digital",
+                    "Konsultasikan custom software bisnis Anda di oseedigital.id!"
+                ))
             elif any(k in name for k in ['konsumen', 'harpelnas']):
-                recommended_angles.append({
-                    'holiday': h['name'],
-                    'date': date_str,
-                    'angle': f"Sambut {h['name']}: Tingkatkan Kecepatan Respon Pelanggan 24/7 dengan AI WhatsApp Bot Otomatis.",
-                    'suggested_badge': "Customer Excellence"
-                })
+                recommended_angles.append(_make_item(
+                    h['name'], date_str,
+                    f"Sambut {h['name']}: Tingkatkan Kecepatan Respon Pelanggan 24/7 dengan AI WhatsApp Bot Otomatis.",
+                    "Customer Excellence",
+                    "Otomatisasi layanan pelanggan bersama oseedigital.id!"
+                ))
+        else:
+            # Generic support for custom workspaces
+            recommended_angles.append(_make_item(
+                h['name'], date_str,
+                f"Momentum {h['name']}: Konten spesial relevan untuk audiens {workspace_key}.",
+                "Hari Besar",
+                f"Pelajari selengkapnya bersama {workspace_key}!"
+            ))
 
     return recommended_angles

@@ -1,8 +1,14 @@
 import os
+from dotenv import load_dotenv
+from .database import init_db, get_all_workspaces, get_workspace as db_get_workspace
+
+load_dotenv()
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AIDELLY_TOKEN = os.environ.get('AIDELLY_TOKEN', 'aidelly_live_CB3CiaBjfAc3pK5sK_bcHP5e489QS6Az')
 AIDELLY_BASE_URL = os.environ.get('AIDELLY_BASE_URL', 'https://app.aidelly.ai/api/public/v1')
+_raw_gemini_key = os.environ.get('GEMINI_API_KEY', '').strip()
+GEMINI_API_KEY = '' if _raw_gemini_key in ('', 'your_gemini_api_key_here') else _raw_gemini_key
 
 # Local assets folder with fallback to Windows path
 LOCAL_ASSET_LOGOS = os.path.join(BASE_DIR, 'assets', 'logos')
@@ -15,14 +21,24 @@ os.makedirs(DOWNLOADS_DIR, exist_ok=True)
 BRAIN_DIR = os.environ.get('BRAIN_DIR', os.path.join(BASE_DIR, 'storage'))
 os.makedirs(BRAIN_DIR, exist_ok=True)
 
-PREFERRED_IMAGE_MODEL = os.environ.get('PREFERRED_IMAGE_MODEL', 'gemini-3.8-flash')
+PREFERRED_IMAGE_MODEL = os.environ.get('PREFERRED_IMAGE_MODEL', 'gemini-2.5-flash')
 
-WORKSPACES = {
+DEFAULT_WORKSPACES = {
     'osee.co.id': {
         'id': '31593c8c-7960-42fe-b520-3dea2892f726',
         'name': 'osee.co.id',
         'locked_permanent': True, # PERMANENTLY LOCKED & APPROVED
         'niche': 'TOEIC (Utama), Rekrutmen Multinasional & BUMN, Karier Global, Beasiswa & TOEFL ITP',
+        'trend_queries': [
+            'rekrutmen BUMN TOEIC',
+            'lowongan management trainee perbankan',
+            'syarat TOEFL ITP beasiswa'
+        ],
+        'contact': {
+            'wa': '0882-0076-16700',
+            'web': 'osee.co.id',
+            'ig': '@osee.co.id'
+        },
         'target_monthly_posts': 16,
         'accounts': {
             'instagram': '17841467469105078',
@@ -69,6 +85,16 @@ WORKSPACES = {
         'name': 'One Stop English Education',
         'locked_permanent': True, # PERMANENTLY LOCKED & APPROVED
         'niche': 'Beasiswa Prestige (LPDP/Chevening/BPI), Akademis & Sidang, Level Up Skill, TOEFL iBT & ITP',
+        'trend_queries': [
+            'beasiswa LPDP Chevening',
+            'syarat TOEFL iBT ITP kuliah luar negeri',
+            'persiapan sidang bahasa inggris'
+        ],
+        'contact': {
+            'wa': '0859-3487-4469',
+            'web': 'onestopenglisheducation.com',
+            'ig': '@onestopenglisheducation'
+        },
         'target_monthly_posts': 16,
         'accounts': {
             'instagram': '7607ea81-c6da-41fc-8d6c-175e6a5cdce3'
@@ -117,6 +143,16 @@ WORKSPACES = {
         'name': 'osee digital',
         'locked_permanent': True, # PERMANENTLY LOCKED & APPROVED
         'niche': 'Custom ERP, HRIS, LMS, SEO, AI WhatsApp Bot, Custom Website (UMKM hingga Enterprise)',
+        'trend_queries': [
+            'digitalisasi UMKM ERP HRIS',
+            'otomatisasi bisnis AI WhatsApp bot',
+            'sistem kasir POS inventory'
+        ],
+        'contact': {
+            'wa': '0856-4359-7072',
+            'web': 'oseedigital.id',
+            'ig': '@osee_digital'
+        },
         'target_monthly_posts': 16,
         'accounts': {
             'instagram': '61a56dc5-92c9-4057-a67f-4ab307fe071a'
@@ -139,3 +175,19 @@ WORKSPACES = {
         ]
     }
 }
+
+# Initialize SQLite DB & migrate legacy JSON if present
+LEGACY_GENERATED_DB_FILE = os.path.join(BRAIN_DIR, "generated_items.json")
+init_db(DEFAULT_WORKSPACES, LEGACY_GENERATED_DB_FILE)
+
+
+def get_workspaces():
+    return get_all_workspaces()
+
+
+def get_workspace(slug: str):
+    return db_get_workspace(slug)
+
+
+# Backward-compatible reference (snapshot at import; dynamic routes should call get_workspaces())
+WORKSPACES = get_workspaces()

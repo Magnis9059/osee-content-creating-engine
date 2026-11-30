@@ -3,832 +3,819 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OSEE Content Studio — Multi-Brand Automation</title>
-    <!-- Tailwind CSS CDN -->
+    <title>OSEE Content Studio</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        tealbrand: {
-                            50: '#f0fdfa',
-                            100: '#ccfbf1',
-                            200: '#99f6e4',
-                            300: '#5eead4',
-                            400: '#2dd4bf',
-                            500: '#14b8a6',
-                            600: '#0d9488',
-                            700: '#0f766e',
-                            800: '#115e59',
-                            900: '#134e4a',
-                            950: '#042f2e',
-                        }
-                    }
-                }
-            }
-        }
-    </script>
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
         body { font-family: 'Plus Jakarta Sans', sans-serif; }
-        /* Custom scrollbar */
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: #f1f5f9; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
-        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        [x-cloak] { display: none !important; }
     </style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased selection:bg-teal-500 selection:text-white">
+<body class="bg-slate-50 text-slate-800 min-h-screen" x-data="studioApp()" x-init="init()">
 
-    <!-- Top Navigation Bar (Tema Terang Ijo Toska Elegan) -->
-    <header class="border-b border-teal-100 bg-white/95 backdrop-blur sticky top-0 z-50 shadow-sm">
-        <div class="max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-teal-600 via-teal-500 to-emerald-500 flex items-center justify-center font-extrabold text-white shadow-md shadow-teal-500/20 text-lg">
-                    O
-                </div>
-                <div>
-                    <h1 class="text-base font-bold text-slate-900 leading-tight flex items-center gap-2">
-                        OSEE Content Studio
-                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">v2.5 Live</span>
-                    </h1>
-                    <p class="text-xs text-slate-500">Multi-Brand Automated Production, Trending Scanner & Scheduler</p>
-                </div>
-            </div>
-
+    <!-- Top Navbar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
             <div class="flex items-center gap-2.5">
-                <!-- Cron Status Indicator -->
-                <div class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200">
-                    <span class="w-2 h-2 rounded-full bg-teal-500 animate-pulse"></span>
-                    Cron Mingguan: Aktif (Auto-Sync)
+                <div class="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-extrabold text-sm">O</div>
+                <div>
+                    <h1 class="text-sm font-bold text-slate-900 leading-none">OSEE Content Studio</h1>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Model: <span class="font-semibold text-teal-700">{{ preferred_model }}</span></p>
                 </div>
-                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <i data-lucide="cpu" class="w-3.5 h-3.5 text-emerald-600"></i>
-                    Model: {{ preferred_model }}
-                </span>
-                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
-                    <i data-lucide="cloud" class="w-3.5 h-3.5 text-sky-600"></i>
-                    Railway Ready
-                </span>
             </div>
+
+            <div class="flex items-center gap-2">
+                {% if not gemini_configured %}
+                <span class="text-[11px] bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full font-semibold">
+                    GEMINI_API_KEY belum diset
+                </span>
+                {% endif %}
+                <button @click="openNewWsModal = true"
+                    class="text-xs bg-slate-900 hover:bg-slate-800 text-white font-semibold px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+                    <span>+</span> Tambah Workspace
+                </button>
+            </div>
+        </div>
+
+        <!-- Workspace Tabs -->
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto pb-2.5 pt-1">
+            {% for slug, ws in workspaces.items() %}
+            <div class="flex items-center shrink-0">
+                <a href="/?ws={{ slug }}"
+                    class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-2 {% if slug == selected_ws %}bg-teal-600 text-white shadow-sm{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">
+                    <span>{{ ws.name }}</span>
+                </a>
+                {% if not ws.locked_permanent %}
+                <button @click="deleteWorkspace('{{ slug }}')" title="Hapus workspace"
+                    class="ml-1 text-slate-400 hover:text-red-600 text-xs px-1">&times;</button>
+                {% endif %}
+            </div>
+            {% endfor %}
         </div>
     </header>
 
-    <!-- Workspace Selector Bar (Toska Modern) -->
-    <section class="border-b border-teal-100 bg-white">
-        <div class="max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-4">
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+
+        <!-- Quota Exhausted / Countdown Banner -->
+        <div x-show="pausedQueue.length > 0" x-cloak
+            class="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
+                <div class="text-xs">
+                    <span class="font-bold text-amber-900" x-text="pausedQueue.length + ' antrean aktif'"></span>
+                    <span class="text-amber-700 ml-1" x-text="hasPausedQuota ? ('(Strict Lock: ' + preferredModel + ') • Reset dalam: ' + countdownText) : '• Menunggu diproses Antigravity (WAITING_AGENT)'"></span>
+                </div>
+            </div>
             <div class="flex items-center gap-2">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-500 mr-2 flex items-center gap-1.5">
-                    <i data-lucide="layers" class="w-4 h-4 text-teal-600"></i> Workspace:
-                </span>
-                {% for key, ws in workspaces.items() %}
-                <a href="/?ws={{ key }}" 
-                   class="px-4 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 border {{ 'bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-600/20' if key == selected_ws else 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-teal-50 hover:border-teal-300 hover:text-teal-800' }}">
-                    {% if key == 'osee.co.id' %}
-                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400 border border-white"></span>
-                    {% elif key == 'one-stop-english-education' %}
-                    <span class="w-2.5 h-2.5 rounded-full bg-rose-500 border border-white"></span>
-                    {% else %}
-                    <span class="w-2.5 h-2.5 rounded-full bg-teal-300 border border-white"></span>
-                    {% endif %}
-                    {{ ws.name }}
-                </a>
-                {% endfor %}
-            </div>
-
-            <!-- Workspace Settings Badge -->
-            <div class="text-xs text-slate-600 bg-teal-50/70 px-3.5 py-1.5 rounded-xl border border-teal-100 flex items-center gap-2">
-                <i data-lucide="settings-2" class="w-3.5 h-3.5 text-teal-600"></i>
-                <span class="font-medium text-slate-700">Niche:</span> {{ current_ws.niche }}
-                <span class="text-teal-300">|</span>
-                <span class="font-bold text-teal-700">Target 14–16 Konten/Bln</span>
+                <button @click="rightTab = 'queue'" class="text-xs text-amber-800 hover:underline font-semibold">Lihat Antrean</button>
+                <button @click="resumeQueue()" :disabled="resumingQueue"
+                    class="text-xs bg-amber-600 hover:bg-amber-700 text-white font-semibold px-3 py-1.5 rounded-lg transition disabled:opacity-50">
+                    <span x-text="resumingQueue ? 'Memproses...' : 'Coba Resume'"></span>
+                </button>
             </div>
         </div>
-    </section>
 
-    <!-- Main Content Area: 3 Kolom Responsif Bersih & Luas -->
-    <main class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-7 flex-1 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-6">
-        
-        <!-- KOLOM 1: Content Generator & Custom Keyword (Full lebar di tablet, 5 cols di desktop) -->
-        <div class="md:col-span-2 xl:col-span-5 space-y-6">
-            
-            <!-- Generate Form Card -->
-            <div class="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-sm hover:shadow transition duration-200">
-                <div class="flex items-center justify-between mb-5 pb-4 border-b border-slate-100">
-                    <div class="flex items-center gap-2.5">
-                        <div class="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center border border-teal-200">
-                            <i data-lucide="sparkles" class="w-4 h-4 text-teal-600"></i>
+        <!-- Alert Toast -->
+        <div x-show="toast.show" x-cloak x-transition
+            :class="toast.type === 'error' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-teal-50 border-teal-200 text-teal-800'"
+            class="border rounded-xl px-4 py-2.5 text-xs font-semibold flex items-center justify-between">
+            <span x-text="toast.message"></span>
+            <button @click="toast.show = false" class="ml-4 opacity-60 hover:opacity-100">&times;</button>
+        </div>
+
+        <!-- 2-Column Workspace Layout -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+            <!-- LEFT COLUMN: Generator + Preview + History (7 cols) -->
+            <div class="lg:col-span-7 space-y-5">
+
+                <!-- Generator Card (Mode Simpel 1-Input) -->
+                <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <div class="flex items-center justify-between mb-3 gap-2">
+                        <div class="min-w-0">
+                            <h2 class="text-sm font-bold text-slate-900">Buat Konten — {{ current_ws.name }}</h2>
+                            <p class="text-[11px] text-slate-500 truncate max-w-md" x-text="currentNiche"></p>
                         </div>
-                        <div>
-                            <h2 class="text-base font-bold text-slate-900">Generate Konten Baru</h2>
-                            <p class="text-xs text-slate-500">Workspace Aktif: <span class="text-teal-700 font-bold">{{ current_ws.name }}</span></p>
-                        </div>
-                    </div>
-                    <span class="text-xs px-3 py-1 bg-teal-50 text-teal-700 font-semibold rounded-full border border-teal-200">
-                        Brand Preset Locked
-                    </span>
-                </div>
-
-                <form id="generateForm" class="space-y-4">
-                    <input type="hidden" name="workspace" value="{{ selected_ws }}">
-
-                    <!-- Custom Keyword Insertion -->
-                    <div>
-                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5 flex items-center justify-between">
-                            <span><i data-lucide="tag" class="w-3.5 h-3.5 inline mr-1 text-teal-600"></i> Keyword / Ide Konten</span>
-                            <span class="text-[10px] text-teal-600 font-medium">Auto-fill dari Trending / Hari Besar</span>
-                        </label>
-                        <input type="text" id="custom_keyword" name="custom_keyword" 
-                               placeholder="Contoh: Bocoran Passing Grade TOEIC Rekrutmen BUMN 2026..." 
-                               class="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 transition">
-                    </div>
-
-                    <!-- Headline & Subheadline Grid -->
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-1">Headline Poster</label>
-                            <input type="text" id="headline" name="headline" placeholder="Headline Utama Bold"
-                                   class="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 transition">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-1">Sub-Headline</label>
-                            <input type="text" id="subheadline" name="subheadline" placeholder="Sub-judul penjelas"
-                                   class="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 transition">
-                        </div>
-                    </div>
-
-                    <!-- 4 Bullet Points / Badge Benefits -->
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
-                            <span>Poin Konten / Badge Fitur (Maks 4 Poin)</span>
-                            <span class="text-[10px] text-slate-400">Layout Resmi Terkunci</span>
-                        </label>
-                        <div class="space-y-2">
-                            <input type="text" id="bullet1" name="bullet1" placeholder="Poin 1: misal 'Entry Level: Skor Minimal 500+'" class="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-3.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-teal-500">
-                            <input type="text" id="bullet2" name="bullet2" placeholder="Poin 2: misal 'Management Trainee: Skor Minimal 650+'" class="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-3.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-teal-500">
-                            <input type="text" id="bullet3" name="bullet3" placeholder="Poin 3: misal 'Multinational Office: Skor 750+'" class="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-3.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-teal-500">
-                            <input type="text" id="bullet4" name="bullet4" placeholder="Poin 4 (Opsional)" class="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-3.5 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-teal-500">
-                        </div>
-                    </div>
-
-                    <!-- Call To Action -->
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Call To Action (CTA)</label>
-                        <input type="text" id="cta" name="cta" placeholder="Contoh: Raih sertifikat resmi TOEIC berlisensi ETS sekarang!"
-                               class="w-full bg-slate-50/80 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-teal-500">
-                    </div>
-
-                    <!-- Action Buttons -->
-                    <div class="pt-2 flex items-center justify-between">
-                        <button type="button" onclick="autoFillTopicBank()" class="text-xs text-slate-500 hover:text-teal-700 font-semibold flex items-center gap-1.5 transition">
-                            <i data-lucide="shuffle" class="w-3.5 h-3.5"></i> Muat Template Niche
-                        </button>
-                        <button type="submit" id="submitBtn" class="bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm px-6 py-2.5 rounded-xl shadow-md shadow-teal-600/30 flex items-center gap-2 transition transform active:scale-95">
-                            <i data-lucide="zap" class="w-4 h-4"></i> Generate Draft & Prompt
-                        </button>
-                    </div>
-                </form>
-
-                <!-- Generation Result Box (Dynamic) -->
-                <div id="resultBox" class="mt-6 pt-5 border-t border-slate-100 hidden space-y-4">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-bold text-teal-800 flex items-center gap-1.5">
-                            <i data-lucide="check-circle-2" class="w-4 h-4 text-teal-600"></i> Draft Berhasil Dibuat
-                        </span>
-                        <span id="itemIdBadge" class="text-[10px] font-mono bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-md border border-slate-200"></span>
-                    </div>
-
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-bold text-slate-700">Prompt Gemini 3.8 Flash:</span>
-                            <button onclick="copyToClipboard('promptText')" class="text-[11px] text-teal-700 hover:underline font-semibold flex items-center gap-1">
-                                <i data-lucide="copy" class="w-3 h-3"></i> Copy Prompt
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" @click="openEditNicheModal = true"
+                                class="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg">
+                                Pengaturan
+                            </button>
+                            <button type="button" @click="showManual = !showManual"
+                                class="text-xs font-semibold text-teal-700 hover:text-teal-800 bg-teal-50 px-2.5 py-1 rounded-lg">
+                                <span x-text="showManual ? 'Tutup Manual' : 'Edit Manual'"></span>
                             </button>
                         </div>
-                        <p id="promptText" class="text-xs text-slate-600 font-mono bg-white p-3 rounded-lg border border-slate-200 leading-relaxed"></p>
                     </div>
 
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-bold text-slate-700">Caption Feed Instagram & FB:</span>
-                            <button onclick="copyToClipboard('captionText')" class="text-[11px] text-teal-700 hover:underline font-semibold flex items-center gap-1">
-                                <i data-lucide="copy" class="w-3 h-3"></i> Copy Caption
+                    <form @submit.prevent="submitGenerate" class="space-y-3">
+                        <div class="flex gap-2">
+                            <input type="text" x-model="form.keyword"
+                                placeholder="Ketik topik/keyword (atau pilih dari tab Trending / Hari Besar)..."
+                                class="flex-1 text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 bg-slate-50 focus:bg-white">
+                            <button type="submit" :disabled="generating"
+                                class="bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-sm transition disabled:opacity-50 shrink-0">
+                                <span x-text="generating ? 'Generating...' : 'Generate AI'"></span>
                             </button>
                         </div>
-                        <div id="captionText" class="text-xs text-slate-700 bg-white p-3.5 rounded-lg border border-slate-200 whitespace-pre-line leading-relaxed max-h-48 overflow-y-auto"></div>
-                    </div>
 
-                    <div class="pt-2 text-center">
-                        <p class="text-xs text-teal-800 font-semibold mb-2">Draft tersimpan di histori. Klik draft di bawah untuk render poster & schedule ke Aidelly!</p>
-                        <button onclick="location.reload()" class="text-xs bg-teal-50 hover:bg-teal-100 text-teal-800 font-bold px-4 py-2 rounded-xl border border-teal-200 transition">
-                            Perbarui Daftar Histori Draft &rarr;
+                        <!-- Collapsible Manual Fields -->
+                        <div x-show="showManual" x-cloak x-transition class="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <input type="text" x-model="form.headline" placeholder="Headline (opsional)"
+                                class="text-xs px-3 py-2 rounded-lg border border-slate-200">
+                            <input type="text" x-model="form.subheadline" placeholder="Subheadline (opsional)"
+                                class="text-xs px-3 py-2 rounded-lg border border-slate-200">
+                            <input type="text" x-model="form.bullet1" placeholder="Poin 1 (opsional)"
+                                class="text-xs px-3 py-2 rounded-lg border border-slate-200">
+                            <input type="text" x-model="form.bullet2" placeholder="Poin 2 (opsional)"
+                                class="text-xs px-3 py-2 rounded-lg border border-slate-200">
+                            <input type="text" x-model="form.bullet3" placeholder="Poin 3 (opsional)"
+                                class="text-xs px-3 py-2 rounded-lg border border-slate-200">
+                            <input type="text" x-model="form.bullet4" placeholder="Poin 4 (opsional)"
+                                class="text-xs px-3 py-2 rounded-lg border border-slate-200">
+                            <input type="text" x-model="form.cta" placeholder="CTA (opsional)"
+                                class="sm:col-span-2 text-xs px-3 py-2 rounded-lg border border-slate-200">
+                        </div>
+                    </form>
+                </section>
+
+                <!-- Active Result Card -->
+                <section x-show="activeDraft" x-cloak class="bg-white rounded-2xl border border-teal-200 p-5 shadow-sm space-y-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-teal-50 text-teal-700"
+                                x-text="activeDraft?.status"></span>
+                            <h3 class="text-base font-extrabold text-slate-900 mt-1" x-text="activeDraft?.content_data?.headline"></h3>
+                            <p class="text-xs text-slate-600" x-text="activeDraft?.content_data?.subheadline"></p>
+                        </div>
+                        <button @click="openDraftModal(activeDraft)"
+                            class="text-xs font-semibold text-slate-600 hover:text-slate-900 border border-slate-200 px-2.5 py-1 rounded-lg shrink-0">
+                            Detail
                         </button>
                     </div>
-                </div>
-            </div>
 
-            <!-- Recent Generated Items History -->
-            <div class="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-sm">
-                <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-                    <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                        <i data-lucide="history" class="w-4 h-4 text-teal-600"></i> Histori Draft Konten Terakhir
-                    </h3>
-                    <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">{{ history|length }} draft</span>
-                </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <template x-for="(b, idx) in (activeDraft?.content_data?.bullet_points || [])" :key="idx">
+                            <span class="text-[11px] bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md" x-text="b"></span>
+                        </template>
+                    </div>
 
-                {% if history %}
-                <div class="space-y-3">
-                    {% for h in history %}
-                    <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl hover:border-teal-500 hover:bg-teal-50/30 transition cursor-pointer group shadow-2xs"
-                         onclick="openDraftModal('{{ h.id }}')">
-                        <div class="flex items-center justify-between mb-1.5">
-                            <h4 class="text-xs font-bold text-slate-800 group-hover:text-teal-700 transition flex items-center gap-1.5">
-                                <i data-lucide="eye" class="w-3.5 h-3.5 text-teal-500"></i>
-                                {{ h.content_data.headline }}
-                            </h4>
-                            <span class="text-[10px] text-slate-400 font-mono">{{ h.created_at }}</span>
+                    <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-[11px] font-bold text-slate-500">Caption</span>
+                            <button @click="copyText(activeDraft?.caption)" class="text-[11px] font-semibold text-teal-700 hover:underline">Copy</button>
                         </div>
-                        <p class="text-xs text-slate-600 line-clamp-2 mb-2">{{ h.content_data.subheadline }}</p>
-                        <div class="flex items-center justify-between text-[10px]">
-                            <div class="flex items-center gap-2">
-                                <span class="px-2 py-0.5 rounded bg-teal-100/70 text-teal-800 font-semibold border border-teal-200">{{ h.workspace }}</span>
-                                {% if h.recommended_schedule %}
-                                <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold border border-amber-200 flex items-center gap-1">
-                                    <i data-lucide="clock" class="w-3 h-3 text-amber-600"></i> {{ h.recommended_schedule.wib_str }}
-                                </span>
-                                {% else %}
-                                <span class="text-slate-500 font-medium">Keyword: {{ h.keyword or 'Auto-Topic' }}</span>
-                                {% endif %}
+                        <p class="text-xs text-slate-700 whitespace-pre-line line-clamp-4" x-text="activeDraft?.caption"></p>
+                    </div>
+
+                    <div x-show="(activeDraft?.image_urls?.length || activeDraft?.content_data?._image_urls?.length || 0) > 1" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <template x-for="(u, idx) in (activeDraft?.image_urls || activeDraft?.content_data?._image_urls || [])" :key="idx">
+                            <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+                                <img :src="u" :alt="'Slide ' + (idx+1)" class="w-full h-auto">
+                                <p class="text-[10px] text-center text-slate-500 py-0.5" x-text="'Slide ' + (idx+1)"></p>
                             </div>
-                            <span class="text-teal-700 font-bold group-hover:underline flex items-center gap-1">
-                                Buka Preview & Schedule &rarr;
-                            </span>
-                        </div>
+                        </template>
                     </div>
-                    {% endfor %}
-                </div>
-                {% else %}
-                <div class="text-center py-8 text-slate-400 text-xs">
-                    Belum ada draft konten yang digenerate untuk workspace ini.
-                </div>
-                {% endif %}
+                    <div x-show="activeDraft?.image_url && !(activeDraft?.image_urls?.length > 1 || activeDraft?.content_data?._image_urls?.length > 1)" class="rounded-xl overflow-hidden border border-slate-200 max-w-xs">
+                        <img :src="activeDraft?.image_url" alt="Preview" class="w-full h-auto">
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <button @click="generateImage(activeDraft.id)" :disabled="renderingImage"
+                            class="text-xs bg-slate-900 hover:bg-slate-800 text-white font-semibold px-3.5 py-2 rounded-xl transition disabled:opacity-50">
+                            <span x-text="renderingImage ? 'Rendering...' : (activeDraft?.image_url ? 'Render Ulang Gambar' : 'Render Gambar')"></span>
+                        </button>
+                        <button @click="scheduleNow(activeDraft.id)" :disabled="scheduling"
+                            class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3.5 py-2 rounded-xl transition disabled:opacity-50">
+                            <span x-text="scheduling ? 'Menjadwalkan...' : 'Jadwalkan Aidelly'"></span>
+                        </button>
+                        <span class="text-[11px] text-slate-500 ml-auto" x-text="activeDraft?.recommended_schedule?.wib_str || ''"></span>
+                    </div>
+                </section>
+
+                <!-- Compact Draft History -->
+                <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Riwayat Draft ({{ history|length }})</h3>
+                    <div class="divide-y divide-slate-100">
+                        <template x-for="item in history" :key="item.id">
+                            <div @click="openDraftModal(item)"
+                                class="py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 px-2 -mx-2 rounded-lg transition">
+                                <div class="min-w-0">
+                                    <p class="text-xs font-bold text-slate-800 truncate" x-text="item.content_data?.headline || item.keyword || item.id"></p>
+                                    <p class="text-[11px] text-slate-500 truncate" x-text="item.created_at + (item.scheduled_at ? ' • ' + item.scheduled_at : '')"></p>
+                                </div>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0"
+                                    :class="item.status === 'SCHEDULED_ON_AIDELLY' ? 'bg-emerald-50 text-emerald-700' : (item.status === 'IMAGE_READY' ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-600')"
+                                    x-text="item.status"></span>
+                            </div>
+                        </template>
+                        <p x-show="history.length === 0" class="text-xs text-slate-400 py-4 text-center">Belum ada draft di workspace ini.</p>
+                    </div>
+                </section>
             </div>
 
-        </div>
-
-        <!-- KOLOM 2 (BARU): TOPIC TRENDING TERKINI (CRON JOB MINGGUAN) -->
-        <div class="md:col-span-1 xl:col-span-4 space-y-6">
-            <div class="bg-white border border-teal-200/80 rounded-2xl p-5 shadow-sm hover:shadow transition duration-200 relative overflow-hidden">
-                <!-- Highlight accent top bar -->
-                <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-teal-500 via-emerald-400 to-teal-600"></div>
-
-                <div class="flex items-center justify-between mb-3.5 pb-3 border-b border-slate-100">
-                    <div class="flex items-center gap-2.5">
-                        <div class="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center border border-teal-200">
-                            <i data-lucide="trending-up" class="w-4 h-4 text-teal-600"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-sm font-bold text-slate-900">Trending Terkini</h3>
-                            <p class="text-[11px] text-teal-700 font-medium">Web, IG, Threads & TikTok</p>
-                        </div>
-                    </div>
-                    <!-- Refresh Button -->
-                    <button onclick="refreshTrendingData()" id="btnRefreshTrends" title="Perbarui Topik Trending Sekarang" class="p-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 transition">
-                        <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+            <!-- RIGHT COLUMN: 4 Compact Tabs (5 cols) -->
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="flex border-b border-slate-200 bg-slate-50/60 text-xs font-semibold">
+                    <button @click="rightTab = 'trending'"
+                        :class="rightTab === 'trending' ? 'bg-white text-teal-700 border-b-2 border-teal-600' : 'text-slate-500 hover:text-slate-800'"
+                        class="flex-1 py-3 px-2 text-center transition">Trending</button>
+                    <button @click="rightTab = 'holidays'"
+                        :class="rightTab === 'holidays' ? 'bg-white text-teal-700 border-b-2 border-teal-600' : 'text-slate-500 hover:text-slate-800'"
+                        class="flex-1 py-3 px-2 text-center transition">Hari Besar</button>
+                    <button @click="rightTab = 'scheduled'"
+                        :class="rightTab === 'scheduled' ? 'bg-white text-teal-700 border-b-2 border-teal-600' : 'text-slate-500 hover:text-slate-800'"
+                        class="flex-1 py-3 px-2 text-center transition">Aidelly</button>
+                    <button @click="rightTab = 'queue'"
+                        :class="rightTab === 'queue' ? 'bg-white text-amber-700 border-b-2 border-amber-500' : 'text-slate-500 hover:text-slate-800'"
+                        class="flex-1 py-3 px-2 text-center transition">
+                        Antrean <span x-show="pausedQueue.length > 0" class="ml-0.5 text-[10px] bg-amber-100 text-amber-800 px-1.5 rounded-full" x-text="pausedQueue.length"></span>
                     </button>
                 </div>
 
-                <!-- Cron Info Badge -->
-                <div class="mb-3 p-2.5 bg-teal-50/70 border border-teal-200 rounded-xl flex items-center justify-between text-[11px]">
-                    <div class="flex items-center gap-1.5 text-teal-800 font-medium">
-                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-teal-600"></i>
-                        <span>Cron Job: <b>Tiap Minggu</b></span>
-                    </div>
-                    <span id="trendingDateBadge" class="text-[10px] text-teal-700 font-semibold">{{ weekly_trends.display_date }}</span>
-                </div>
+                <div class="p-4 max-h-[650px] overflow-y-auto space-y-2.5">
+                    <!-- Tab 1: Niche Trending -->
+                    <div x-show="rightTab === 'trending'" class="space-y-2.5">
+                        <div class="flex items-center justify-between text-[11px] text-slate-500">
+                            <span x-text="'Update: ' + (trendsMeta.display_date || '-')"></span>
+                            <button @click="refreshTrends()" :disabled="refreshingTrends"
+                                class="text-teal-700 font-semibold hover:underline disabled:opacity-50">
+                                <span x-text="refreshingTrends ? 'Refreshing...' : 'Refresh Niche'"></span>
+                            </button>
+                        </div>
 
-                <!-- Rekomendasi Angle Siap Pakai -->
-                <div class="mb-4 space-y-2">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-teal-800 flex items-center gap-1.5">
-                        <i data-lucide="flame" class="w-3.5 h-3.5 text-amber-500"></i> Rekomendasi Angle Niche:
-                    </span>
-                    <div id="trendingAnglesContainer" class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-                        {% for t in trending_angles %}
-                        <div class="p-3 bg-teal-50/40 border border-teal-200/90 rounded-xl cursor-pointer hover:bg-teal-100/60 transition group shadow-2xs"
-                             onclick="applyTrendingAngle('{{ t.suggested_keyword }}', '{{ t.suggested_headline }}', '{{ t.suggested_subheadline }}', '{{ t.cta }}')">
-                            <div class="flex items-center justify-between text-xs font-bold text-teal-900 mb-1">
-                                <span class="line-clamp-1">{{ t.trend }}</span>
-                                <span class="text-[9px] px-2 py-0.5 rounded-full bg-teal-200/80 text-teal-900 font-semibold shrink-0">{{ t.platform }}</span>
+                        <template x-for="(t, i) in trendingAngles" :key="i">
+                            <div class="p-3 rounded-xl border border-slate-100 hover:border-teal-200 bg-slate-50/50 transition space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[10px] font-bold bg-teal-50 text-teal-700 px-2 py-0.5 rounded" x-text="t.badge"></span>
+                                    <button @click="applyIdea(t)" class="text-[11px] font-bold text-teal-700 hover:underline">Pakai &rarr;</button>
+                                </div>
+                                <p class="text-xs font-bold text-slate-800 line-clamp-2" x-text="t.angle || t.trend"></p>
                             </div>
-                            <p class="text-[11px] text-slate-600 leading-relaxed line-clamp-2">{{ t.angle }}</p>
-                            <div class="mt-2 flex items-center justify-between text-[10px]">
-                                <span class="text-teal-700 font-bold group-hover:underline flex items-center gap-1">
-                                    <i data-lucide="arrow-right-circle" class="w-3 h-3"></i> Terapkan ke Form
-                                </span>
-                                <span class="text-slate-400 font-medium">{{ t.badge }}</span>
-                            </div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-
-                <!-- Tab Raw Trending Topics (Google, Social, News) -->
-                <div class="pt-2 border-t border-slate-100">
-                    <div class="flex items-center justify-between mb-2">
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                            <i data-lucide="radio" class="w-3.5 h-3.5 text-teal-600"></i> Sumber Tren Live
-                        </span>
-                        <span class="text-[10px] text-slate-500">{{ weekly_trends.total_trends }} topik</span>
-                    </div>
-
-                    <div class="max-h-60 overflow-y-auto space-y-1.5 pr-1">
-                        {% for item in weekly_trends.raw_list %}
-                        <div class="p-2 bg-slate-50 hover:bg-teal-50/50 border border-slate-200 rounded-lg flex items-center justify-between text-xs cursor-pointer transition"
-                             onclick="applyRawTrend('{{ item.topic }}')">
-                            <div class="flex items-center gap-2 truncate pr-2">
-                                <span class="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0"></span>
-                                <span class="text-slate-700 font-medium truncate">{{ item.topic }}</span>
-                            </div>
-                            <span class="text-[9px] font-semibold text-slate-500 shrink-0 bg-white px-2 py-0.5 rounded border border-slate-200">
-                                {{ item.platform.split(' ')[0] }}
-                            </span>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-
-            </div>
-        </div>
-
-        <!-- KOLOM 3: Hari Besar Indonesia & Scheduled Aidelly -->
-        <div class="md:col-span-1 xl:col-span-3 space-y-6">
-            
-            <!-- Hari Besar Indonesia Card -->
-            <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm hover:shadow transition duration-200">
-                <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-                    <div class="flex items-center gap-2.5">
-                        <div class="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-200">
-                            <i data-lucide="calendar" class="w-4 h-4 text-rose-500"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-sm font-bold text-slate-900">Hari Besar Indonesia</h3>
-                            <p class="text-[11px] text-slate-500">Momen Bulan Ini</p>
-                        </div>
-                    </div>
-                    <span class="text-[10px] font-bold px-2.5 py-0.5 bg-rose-50 text-rose-700 rounded-full border border-rose-200">
-                        {{ holidays|length }} Momen
-                    </span>
-                </div>
-
-                <!-- Suggested Content Angles from Holidays -->
-                {% if holiday_angles %}
-                <div class="mb-4 space-y-2">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700 flex items-center gap-1">
-                        <i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-500"></i> Angle Hari Libur:
-                    </span>
-                    <div class="space-y-2 max-h-56 overflow-y-auto pr-1">
-                        {% for a in holiday_angles %}
-                        <div class="p-2.5 bg-amber-50/60 border border-amber-200 rounded-xl cursor-pointer hover:bg-amber-100/70 transition"
-                             onclick="applyHolidayAngle('{{ a.angle }}', '{{ a.suggested_badge }}')">
-                            <div class="flex items-center justify-between text-xs font-bold text-amber-900 mb-1">
-                                <span>{{ a.holiday }}</span>
-                                <span class="text-[10px] text-slate-500 font-mono">{{ a.date }}</span>
-                            </div>
-                            <p class="text-[11px] text-slate-600 leading-relaxed">{{ a.angle }}</p>
-                            <span class="mt-1.5 inline-block text-[10px] text-amber-800 underline font-semibold">Terapkan ke form &rarr;</span>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
-
-                <!-- Holiday List -->
-                <div class="max-h-52 overflow-y-auto space-y-1.5 pr-1">
-                    {% for h in holidays %}
-                    <div class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-xs">
-                        <div>
-                            <p class="font-semibold text-slate-800">{{ h.name }}</p>
-                            <span class="text-[10px] text-slate-500">{{ h.category }}</span>
-                        </div>
-                        <span class="text-[11px] font-mono font-bold {{ 'text-rose-600' if h.is_national_holiday else 'text-slate-500' }}">
-                            {{ h.date }}
-                        </span>
-                    </div>
-                    {% endfor %}
-                </div>
-            </div>
-
-            <!-- Scheduled Posts Card (Live Aidelly API) -->
-            <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm hover:shadow transition duration-200">
-                <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-                    <div class="flex items-center gap-2.5">
-                        <div class="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center border border-teal-200">
-                            <i data-lucide="clock" class="w-4 h-4 text-teal-600"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-sm font-bold text-slate-900">Upcoming Post Aidelly</h3>
-                            <p class="text-[11px] text-slate-500">Live dari Kalender</p>
-                        </div>
-                    </div>
-                    <span class="text-[10px] font-bold px-2.5 py-0.5 bg-teal-50 text-teal-700 rounded-full border border-teal-200">
-                        {{ scheduled_posts|length }} Post
-                    </span>
-                </div>
-
-                {% if scheduled_posts %}
-                <div class="max-h-64 overflow-y-auto space-y-2.5 pr-1">
-                    {% for post in scheduled_posts %}
-                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1.5 hover:border-teal-300 transition">
-                        <div class="flex items-center justify-between">
-                            <span class="font-mono text-[10px] text-teal-700 font-bold flex items-center gap-1">
-                                <i data-lucide="calendar-check" class="w-3 h-3 text-teal-600"></i> {{ post.scheduled_at }}
-                            </span>
-                            <span class="px-2 py-0.5 text-[9px] rounded-full uppercase font-bold {{ 'bg-amber-100 text-amber-800 border border-amber-200' if post.status == 'SCHEDULED' else 'bg-slate-200 text-slate-600' }}">
-                                {{ post.status }}
-                            </span>
-                        </div>
-                        <p class="text-slate-700 font-medium line-clamp-2 leading-relaxed">
-                            {{ post.caption }}
+                        </template>
+                        <p x-show="trendingAngles.length === 0" class="text-xs text-slate-400 text-center py-6">
+                            Belum ada tren relevan. Klik "Refresh Niche" untuk menarik berita sesuai niche.
                         </p>
-                        <div class="flex items-center gap-1 text-[10px] text-slate-500 pt-1">
-                            <i data-lucide="share-2" class="w-3 h-3 text-teal-600"></i>
-                            Channels: {{ post.channels|join(', ') }}
-                        </div>
                     </div>
-                    {% endfor %}
+
+                    <!-- Tab 2: Hari Besar -->
+                    <div x-show="rightTab === 'holidays'" x-cloak class="space-y-2.5">
+                        <template x-for="(h, idx) in holidayAngles" :key="idx">
+                            <div class="p-3 rounded-xl border border-slate-100 hover:border-teal-200 bg-slate-50/50 transition space-y-1">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[10px] font-bold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded" x-text="h.date"></span>
+                                    <button type="button" @click="applyIdea(h)"
+                                        class="text-[11px] font-bold text-teal-700 hover:underline">Pakai &rarr;</button>
+                                </div>
+                                <p class="text-xs font-bold text-slate-800" x-text="h.holiday_name || h.holiday"></p>
+                                <p class="text-[11px] text-slate-500 line-clamp-1" x-text="h.angle"></p>
+                            </div>
+                        </template>
+                        <p x-show="holidayAngles.length === 0" class="text-xs text-slate-400 text-center py-6">Tidak ada hari besar tercatat bulan ini.</p>
+                    </div>
+
+                    <!-- Tab 3: Scheduled Aidelly -->
+                    <div x-show="rightTab === 'scheduled'" x-cloak class="space-y-2">
+                        {% for post in scheduled_posts %}
+                        <div class="p-3 rounded-xl border border-slate-100 bg-slate-50/50 space-y-1">
+                            <div class="flex items-center justify-between text-[10px] font-bold">
+                                <span class="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">{{ post.status or 'SCHEDULED' }}</span>
+                                <span class="text-slate-500">{{ post.scheduled_at or '' }}</span>
+                            </div>
+                            <p class="text-xs text-slate-700 line-clamp-2">{{ (post.content or {}).get('text', '') }}</p>
+                        </div>
+                        {% else %}
+                        <p class="text-xs text-slate-400 text-center py-6">Belum ada jadwal post di Aidelly.</p>
+                        {% endfor %}
+                    </div>
+
+                    <!-- Tab 4: Quota Queue -->
+                    <div x-show="rightTab === 'queue'" x-cloak class="space-y-2.5">
+                        <template x-for="q in pausedQueue" :key="q.id">
+                            <div class="p-3 rounded-xl border border-amber-200 bg-amber-50/60 space-y-1.5">
+                                <div class="flex items-center justify-between text-[10px] font-bold">
+                                    <span class="text-amber-800 bg-amber-100 px-2 py-0.5 rounded" x-text="q.status"></span>
+                                    <span class="text-slate-500" x-text="'Reset: ' + q.resume_at_wib"></span>
+                                </div>
+                                <p class="text-xs font-bold text-slate-800" x-text="q.payload?.custom_keyword || '(Tanpa keyword)'"></p>
+                                <div class="flex items-center gap-2 pt-1">
+                                    <button @click="resumeQueue(q.id)" class="text-[11px] font-bold text-amber-800 hover:underline">Resume</button>
+                                    <button @click="deleteQueueJob(q.id)" class="text-[11px] font-semibold text-red-600 hover:underline">Hapus</button>
+                                </div>
+                            </div>
+                        </template>
+                        <p x-show="pausedQueue.length === 0" class="text-xs text-slate-400 text-center py-6">Antrean kuota kosong.</p>
+                    </div>
                 </div>
-                {% else %}
-                <div class="text-center py-8 text-slate-400 text-xs">
-                    <i data-lucide="calendar-x" class="w-8 h-8 mx-auto mb-2 text-slate-300"></i>
-                    Belum ada postingan terjadwal di Aidelly untuk workspace ini.
-                </div>
-                {% endif %}
             </div>
-
         </div>
-
     </main>
 
-    <!-- Footer -->
-    <footer class="border-t border-slate-200 py-4 bg-white text-center text-xs text-slate-500">
-        <p>&copy; 2026 OSEE Content Studio &bull; Automated Production Engine &bull; Locked Gemini 3.8 Flash &bull; Aidelly Official REST API</p>
-    </footer>
-
-    <!-- Interactive JS Scripts -->
-    <script>
-        lucide.createIcons();
-
-        // Sample topics per workspace
-        const sampleTopics = {
-            'osee.co.id': {
-                keyword: 'Target Skor TOEIC Rekrutmen BUMN & Karier 2026',
-                headline: 'TARGET SKOR TOEIC 2026',
-                subheadline: 'Bocoran Passing Grade Rekrutmen BUMN & Perbankan!',
-                b1: 'Entry Level: Skor Minimal 500+',
-                b2: 'Management Trainee: Skor Minimal 650+',
-                b3: 'Multinational Office: Skor Minimal 750+',
-                b4: 'Hasil Instan & Sertifikat Resmi Berlisensi ETS',
-                cta: 'Raih sertifikat resmi TOEIC berlisensi ETS dengan hasil instan di osee.co.id!'
-            },
-            'one-stop-english-education': {
-                keyword: 'Pendaftaran Beasiswa LPDP Tahap Baru & Skor TOEFL ITP',
-                headline: 'LPDP TAHAP II 2026',
-                subheadline: 'Pendaftaran Segera Dibuka! Amankan Sertifikat Bahasa Anda!',
-                b1: 'S2 Dalam Negeri: Minimal Skor 500+',
-                b2: 'S2 Luar Negeri: Minimal Skor 550+',
-                b3: 'S3 Luar Negeri: Minimal Skor 580+',
-                b4: 'Bersertifikat ETS Resmi Barcode',
-                cta: 'Konsultasi gratis & tes online resmi di One Stop English Education!'
-            },
-            'osee-digital': {
-                keyword: 'Central Kitchen ERP Kontrol Dapur Pusat Anti Selisih',
-                headline: 'KONTROL DAPUR PUSAT ANTI SELISIH',
-                subheadline: 'Otomatisasi Distribusi Bahan Baku Multi-Outlet Tanpa Selisih!',
-                b1: 'Sinkronisasi Stok Real-Time Antar Cabang',
-                b2: 'Pemberitahuan Kadaluarsa Otomatis',
-                b3: 'Laporan HPP & Margin Presisi',
-                b4: 'Integrasi POS & Pembayaran Terpusat',
-                cta: 'Konsultasikan custom ERP Central Kitchen untuk bisnis F&B Anda bersama oseedigital.id!'
-            }
-        };
-
-        function autoFillTopicBank() {
-            const ws = "{{ selected_ws }}";
-            const data = sampleTopics[ws] || sampleTopics['osee.co.id'];
-            document.getElementById('custom_keyword').value = data.keyword;
-            document.getElementById('headline').value = data.headline;
-            document.getElementById('subheadline').value = data.subheadline;
-            document.getElementById('bullet1').value = data.b1 || '';
-            document.getElementById('bullet2').value = data.b2 || '';
-            document.getElementById('bullet3').value = data.b3 || '';
-            document.getElementById('bullet4').value = data.b4 || '';
-            document.getElementById('cta').value = data.cta || '';
-        }
-
-        function applyHolidayAngle(angleText, badge) {
-            document.getElementById('custom_keyword').value = angleText;
-            document.getElementById('headline').value = angleText.split(':')[0] || 'EDISI SPESIAL HARI BESAR';
-            document.getElementById('subheadline').value = angleText.split(':')[1]?.trim() || angleText;
-            if (badge) {
-                document.getElementById('bullet1').value = badge;
-            }
-            window.scrollTo({ top: 120, behavior: 'smooth' });
-        }
-
-        // Apply Trending Angle to Form
-        function applyTrendingAngle(keyword, headline, subheadline, cta) {
-            document.getElementById('custom_keyword').value = keyword;
-            document.getElementById('headline').value = headline;
-            document.getElementById('subheadline').value = subheadline;
-            if (cta) document.getElementById('cta').value = cta;
-            window.scrollTo({ top: 120, behavior: 'smooth' });
-        }
-
-        function applyRawTrend(topic) {
-            document.getElementById('custom_keyword').value = topic;
-            document.getElementById('headline').value = `TREN TERKINI: ${topic.slice(0, 25).toUpperCase()}`;
-            document.getElementById('subheadline').value = `Strategi Menghadapi Tren ${topic} Terkini`;
-            window.scrollTo({ top: 120, behavior: 'smooth' });
-        }
-
-        async function refreshTrendingData() {
-            const btn = document.getElementById('btnRefreshTrends');
-            btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-teal-600"></i>`;
-            btn.disabled = true;
-
-            try {
-                const resp = await fetch('/api/trending/refresh?ws={{ selected_ws }}', { method: 'POST' });
-                const data = await resp.json();
-                if (data.success) {
-                    document.getElementById('trendingDateBadge').innerText = data.updated_at;
-                    alert('✅ Topik trending terkini dari Web, Social & News berhasil diperbarui!');
-                    window.location.reload();
-                } else {
-                    alert('Gagal refresh trending: ' + data.error);
-                }
-            } catch (err) {
-                alert('Error: ' + err.message);
-            } finally {
-                btn.innerHTML = `<i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>`;
-                btn.disabled = false;
-                lucide.createIcons();
-            }
-        }
-
-        function copyToClipboard(elementId) {
-            const text = document.getElementById(elementId).innerText;
-            navigator.clipboard.writeText(text);
-            alert("Teks berhasil disalin ke clipboard!");
-        }
-
-        // Form Submission
-        document.getElementById('generateForm').addEventListener('submit', async function(e) {
-            e.preventDefault();
-            const btn = document.getElementById('submitBtn');
-            const originalText = btn.innerHTML;
-            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Memproses...`;
-            btn.disabled = true;
-
-            const formData = new FormData(this);
-
-            try {
-                const resp = await fetch('/api/generate', {
-                    method: 'POST',
-                    body: formData
-                });
-                const res = await resp.json();
-
-                if (res.success) {
-                    document.getElementById('resultBox').classList.remove('hidden');
-                    document.getElementById('itemIdBadge').innerText = res.item.id;
-                    document.getElementById('promptText').innerText = res.item.image_prompt;
-                    document.getElementById('captionText').innerText = res.item.caption;
-                    lucide.createIcons();
-                    document.getElementById('resultBox').scrollIntoView({ behavior: 'smooth' });
-                } else {
-                    alert('Gagal generate: ' + (res.error || 'Terjadi kesalahan'));
-                }
-            } catch (err) {
-                alert('Error koneksi: ' + err.message);
-            } finally {
-                btn.innerHTML = originalText;
-                btn.disabled = false;
-                lucide.createIcons();
-            }
-        });
-
-        // Draft Modal Logic
-        let activeDraftId = null;
-
-        async function openDraftModal(itemId) {
-            activeDraftId = itemId;
-            const modal = document.getElementById('draftModal');
-            modal.classList.remove('hidden');
-            document.body.style.overflow = 'hidden';
-
-            document.getElementById('modalHeadline').innerText = 'Memuat draft...';
-            document.getElementById('modalSubheadline').innerText = '';
-            document.getElementById('modalCaption').innerText = '';
-            document.getElementById('modalPrompt').innerText = '';
-            document.getElementById('modalImageContainer').innerHTML = '<div class="py-12 text-slate-500 text-xs text-center"><i data-lucide="loader-2" class="w-6 h-6 animate-spin mx-auto mb-2 text-teal-600"></i>Memuat data draft...</div>';
-            lucide.createIcons();
-
-            try {
-                const resp = await fetch(`/api/draft/${itemId}`);
-                const data = await resp.json();
-                if (data.success) {
-                    const item = data.item;
-                    document.getElementById('modalHeadline').innerText = item.content_data.headline;
-                    document.getElementById('modalSubheadline').innerText = item.content_data.subheadline;
-                    document.getElementById('modalCaption').innerText = item.caption;
-                    document.getElementById('modalPrompt').innerText = item.image_prompt;
-                    document.getElementById('modalItemId').innerText = item.id;
-                    document.getElementById('modalWorkspaceBadge').innerText = item.workspace;
-
-                    if (item.recommended_schedule && item.recommended_schedule.wib_str) {
-                        document.getElementById('modalScheduleText').innerText = item.recommended_schedule.wib_str;
-                        document.getElementById('modalScheduleBadge').classList.remove('hidden');
-                    } else if (item.scheduled_at) {
-                        document.getElementById('modalScheduleText').innerText = 'Sudah Dijadwalkan: ' + item.scheduled_at;
-                        document.getElementById('modalScheduleBadge').classList.remove('hidden');
-                    } else {
-                        document.getElementById('modalScheduleText').innerText = 'Jadwal Otomatis Siap';
-                    }
-
-                    renderModalImage(item);
-                    lucide.createIcons();
-                } else {
-                    alert('Gagal memuat detail draft: ' + data.error);
-                }
-            } catch (err) {
-                alert('Error: ' + err.message);
-            }
-        }
-
-        function renderModalImage(item) {
-            const container = document.getElementById('modalImageContainer');
-            if (item.image_url) {
-                container.innerHTML = `
-                    <div class="relative group bg-slate-900 rounded-xl overflow-hidden p-2">
-                        <img src="${item.image_url}" alt="Preview" class="w-full max-h-[460px] object-contain rounded-lg border border-slate-700 shadow-xl bg-slate-950">
-                        <a href="${item.image_url}" target="_blank" class="absolute bottom-4 right-4 bg-teal-700/90 hover:bg-teal-600 text-white text-xs px-3.5 py-1.5 rounded-lg border border-teal-500/30 shadow-lg flex items-center gap-1.5 transition">
-                            <i data-lucide="maximize" class="w-3.5 h-3.5"></i> Buka Full HD
-                        </a>
-                    </div>
-                `;
-            } else {
-                container.innerHTML = `
-                    <div class="py-16 text-center border-2 border-dashed border-teal-200 rounded-xl bg-teal-50/40">
-                        <i data-lucide="image-plus" class="w-10 h-10 mx-auto mb-3 text-teal-600"></i>
-                        <p class="text-xs text-slate-800 font-bold mb-1">Visual Poster Belum Dibuat</p>
-                        <p class="text-[11px] text-slate-500 max-w-xs mx-auto mb-4">Klik tombol di bawah untuk langsung generate poster HD sesuai logo & settingan brand resmi.</p>
-                        <button onclick="triggerGenerateImage()" id="btnGenImage" class="bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-md inline-flex items-center gap-1.5 transition">
-                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Generate Visual HD Sekarang
-                        </button>
-                    </div>
-                `;
-            }
-        }
-
-        function closeDraftModal() {
-            document.getElementById('draftModal').classList.add('hidden');
-            document.body.style.overflow = 'auto';
-        }
-
-        async function triggerGenerateImage() {
-            if (!activeDraftId) return;
-            const btn = document.getElementById('btnGenImage');
-            if (btn) {
-                btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Rendering Poster...`;
-                btn.disabled = true;
-            }
-
-            const formData = new FormData();
-            formData.append('item_id', activeDraftId);
-
-            try {
-                const resp = await fetch('/api/generate-image', {
-                    method: 'POST',
-                    body: formData
-                });
-                const res = await resp.json();
-                if (res.success) {
-                    openDraftModal(activeDraftId);
-                } else {
-                    alert('Gagal generate gambar: ' + (res.error || 'Terjadi kesalahan'));
-                }
-            } catch (e) {
-                alert('Error: ' + e.message);
-            }
-        }
-
-        async function triggerScheduleNow() {
-            if (!activeDraftId) return;
-            const btn = document.getElementById('btnScheduleNow');
-            const orig = btn.innerHTML;
-            btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Menjadwalkan ke Aidelly...`;
-            btn.disabled = true;
-
-            const formData = new FormData();
-            formData.append('item_id', activeDraftId);
-
-            try {
-                const resp = await fetch('/api/schedule-now', {
-                    method: 'POST',
-                    body: formData
-                });
-                const res = await resp.json();
-                if (res.success) {
-                    alert(`✅ Sukses! Konten berhasil dijadwalkan di Aidelly untuk tanggal:\n${res.scheduled_at}`);
-                    window.location.reload();
-                } else {
-                    alert('Gagal menjadwalkan: ' + (res.error || 'Terjadi kesalahan'));
-                }
-            } catch (e) {
-                alert('Error koneksi Aidelly: ' + e.message);
-            } finally {
-                btn.innerHTML = orig;
-                btn.disabled = false;
-                lucide.createIcons();
-            }
-        }
-    </script>
-
-    <!-- Modal Dialog Preview & Schedule (Tema Terang Bersih & Elegan) -->
-    <div id="draftModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white border border-slate-200 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
-            <!-- Modal Header -->
-            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-teal-50/50">
-                <div class="flex items-center gap-2.5">
-                    <span id="modalWorkspaceBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-teal-100 text-teal-800 border border-teal-200"></span>
-                    <span id="modalScheduleBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1.5">
-                        <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-600"></i>
-                        <span id="modalScheduleText">Jadwal Upload Otomatis</span>
-                    </span>
-                    <span id="modalItemId" class="text-[11px] text-slate-500 font-mono hidden sm:inline"></span>
+    <!-- Draft Detail Modal -->
+    <div x-show="modalDraft" x-cloak class="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div @click.away="modalDraft = null" class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-xl">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-teal-50 text-teal-700" x-text="modalDraft?.status"></span>
+                    <h4 class="text-base font-extrabold text-slate-900 mt-1" x-text="modalDraft?.content_data?.headline"></h4>
+                    <p class="text-xs text-slate-500" x-text="modalDraft?.content_data?.subheadline"></p>
                 </div>
-                <button onclick="closeDraftModal()" class="w-8 h-8 rounded-lg bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center border border-slate-200 transition">
-                    <i data-lucide="x" class="w-4 h-4"></i>
-                </button>
+                <button @click="modalDraft = null" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
             </div>
 
-            <!-- Modal Content (Scrollable Grid) -->
-            <div class="p-6 overflow-y-auto flex-1 grid grid-cols-1 md:grid-cols-2 gap-6 bg-white">
-                <!-- Sisi Kiri: Caption & Prompt -->
-                <div class="space-y-4">
-                    <div>
-                        <h4 id="modalHeadline" class="text-base font-extrabold text-slate-900 leading-snug"></h4>
-                        <p id="modalSubheadline" class="text-xs text-teal-800 font-semibold mt-1"></p>
+            <div x-show="(modalDraft?.image_urls?.length || modalDraft?.content_data?._image_urls?.length || 0) > 1" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <template x-for="(u, idx) in (modalDraft?.image_urls || modalDraft?.content_data?._image_urls || [])" :key="idx">
+                    <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+                        <img :src="u" :alt="'Slide ' + (idx+1)" class="w-full h-auto">
+                        <p class="text-[10px] text-center text-slate-500 py-0.5" x-text="'Slide ' + (idx+1)"></p>
                     </div>
+                </template>
+            </div>
+            <div x-show="modalDraft?.image_url && !(modalDraft?.image_urls?.length > 1 || modalDraft?.content_data?._image_urls?.length > 1)" class="rounded-xl overflow-hidden border border-slate-200 max-w-sm mx-auto">
+                <img :src="modalDraft?.image_url" alt="Draft Visual" class="w-full h-auto">
+            </div>
 
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-bold text-slate-700">Caption Resmi:</span>
-                            <button onclick="copyToClipboard('modalCaption')" class="text-[11px] text-teal-700 hover:underline font-semibold flex items-center gap-1">
-                                <i data-lucide="copy" class="w-3 h-3"></i> Copy
-                            </button>
-                        </div>
-                        <div id="modalCaption" class="text-xs text-slate-700 whitespace-pre-line leading-relaxed max-h-56 overflow-y-auto p-2 bg-white rounded-lg border border-slate-200"></div>
-                    </div>
-
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-bold text-slate-700">Prompt Visual AI:</span>
-                            <button onclick="copyToClipboard('modalPrompt')" class="text-[11px] text-teal-700 hover:underline font-semibold flex items-center gap-1">
-                                <i data-lucide="copy" class="w-3 h-3"></i> Copy
-                            </button>
-                        </div>
-                        <p id="modalPrompt" class="text-[11px] text-slate-600 font-mono leading-relaxed max-h-24 overflow-y-auto p-2 bg-white rounded-lg border border-slate-200"></p>
-                    </div>
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-200">
+                <div class="flex justify-between items-center mb-1">
+                    <span class="text-[11px] font-bold text-slate-500">Caption</span>
+                    <button @click="copyText(modalDraft?.caption)" class="text-[11px] font-semibold text-teal-700 hover:underline">Copy</button>
                 </div>
+                <p class="text-xs text-slate-700 whitespace-pre-line" x-text="modalDraft?.caption"></p>
+            </div>
 
-                <!-- Sisi Kanan: Visual Render & Action -->
-                <div class="space-y-4 flex flex-col justify-between">
-                    <div>
-                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2 block flex items-center gap-1.5">
-                            <i data-lucide="image" class="w-4 h-4 text-teal-600"></i> Visual Poster Resmi:
-                        </span>
-                        <div id="modalImageContainer">
-                            <!-- Populated dynamically -->
-                        </div>
-                    </div>
-
-                    <!-- Direct Schedule Action -->
-                    <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                        <button onclick="closeDraftModal()" class="px-4 py-2.5 text-xs text-slate-600 hover:text-slate-900 font-semibold rounded-xl border border-slate-200 hover:bg-slate-50 transition">
-                            Tutup
-                        </button>
-                        <button id="btnScheduleNow" onclick="triggerScheduleNow()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-md shadow-emerald-600/20 flex items-center gap-2 transition">
-                            <i data-lucide="send" class="w-3.5 h-3.5"></i> Schedule ke Aidelly Sekarang
-                        </button>
-                    </div>
-                </div>
+            <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button @click="generateImage(modalDraft.id)" :disabled="renderingImage"
+                    class="text-xs bg-slate-900 hover:bg-slate-800 text-white font-semibold px-4 py-2 rounded-xl disabled:opacity-50">
+                    <span x-text="renderingImage ? 'Rendering...' : 'Render Gambar'"></span>
+                </button>
+                <button @click="scheduleNow(modalDraft.id)" :disabled="scheduling"
+                    class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 py-2 rounded-xl disabled:opacity-50">
+                    <span x-text="scheduling ? 'Menjadwalkan...' : 'Jadwalkan Aidelly'"></span>
+                </button>
             </div>
         </div>
     </div>
 
+    <!-- Edit Workspace Settings Modal (Niche, Trends, Warna, Logo, Aidelly) -->
+    <div x-show="openEditNicheModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div @click.away="openEditNicheModal = false" class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-slate-900">Pengaturan Workspace</h3>
+                <button @click="openEditNicheModal = false" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
+            </div>
+            <form @submit.prevent="submitEditNiche" class="space-y-3 text-xs">
+                <div>
+                    <label class="font-semibold text-slate-700 block mb-1">Nama Workspace *</label>
+                    <input type="text" x-model="editNicheForm.name" required class="w-full px-3 py-2 rounded-lg border border-slate-200">
+                </div>
+                <div>
+                    <label class="font-semibold text-slate-700 block mb-1">Niche Workspace *</label>
+                    <textarea x-model="editNicheForm.niche" rows="2" required
+                        class="w-full px-3 py-2 rounded-lg border border-slate-200"></textarea>
+                </div>
+                <div>
+                    <label class="font-semibold text-slate-700 block mb-1">Query Weekly Trends (pisahkan koma)</label>
+                    <textarea x-model="editNicheForm.trend_queries" rows="2"
+                        placeholder="cth: rekrutmen BUMN TOEIC, lowongan management trainee, syarat TOEFL ITP"
+                        class="w-full px-3 py-2 rounded-lg border border-slate-200"></textarea>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="font-semibold text-slate-700 block mb-1">Aidelly Workspace ID</label>
+                        <input type="text" x-model="editNicheForm.aidelly_workspace_id" class="w-full px-3 py-2 rounded-lg border border-slate-200">
+                    </div>
+                    <div>
+                        <label class="font-semibold text-slate-700 block mb-1">Instagram Account ID</label>
+                        <input type="text" x-model="editNicheForm.instagram_account_id" class="w-full px-3 py-2 rounded-lg border border-slate-200">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="font-semibold text-slate-700 block mb-1">Warna Tema/Banner</label>
+                        <input type="color" x-model="editNicheForm.banner_bg" class="w-full h-9 rounded-lg border border-slate-200 cursor-pointer">
+                    </div>
+                    <div>
+                        <label class="font-semibold text-slate-700 block mb-1">Hari (0=Sen..6=Min)</label>
+                        <input type="text" x-model="editNicheForm.schedule_days" class="w-full px-3 py-2 rounded-lg border border-slate-200">
+                    </div>
+                    <div>
+                        <label class="font-semibold text-slate-700 block mb-1">Jam (WIB)</label>
+                        <input type="number" x-model="editNicheForm.schedule_hour" min="0" max="23" class="w-full px-3 py-2 rounded-lg border border-slate-200">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5">
+                    <input type="text" x-model="editNicheForm.wa" placeholder="No. WA" class="px-3 py-2 rounded-lg border border-slate-200">
+                    <input type="text" x-model="editNicheForm.web" placeholder="Website" class="px-3 py-2 rounded-lg border border-slate-200">
+                    <input type="text" x-model="editNicheForm.ig" placeholder="@instagram" class="px-3 py-2 rounded-lg border border-slate-200">
+                </div>
+                <div class="pt-2 border-t border-slate-100 space-y-2.5">
+                    <p class="font-bold text-slate-800">Pengaturan Layout, Logo &amp; Format IG</p>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        <div>
+                            <label class="font-semibold text-slate-700 block mb-1">Format Post</label>
+                            <select x-model="editNicheForm.post_format" class="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white">
+                                <option value="single">Single Post (1 Gambar)</option>
+                                <option value="carousel">Carousel (Multi-Slide)</option>
+                            </select>
+                        </div>
+                        <div x-show="editNicheForm.post_format === 'carousel'">
+                            <label class="font-semibold text-slate-700 block mb-1">Jumlah Slide</label>
+                            <input type="number" x-model="editNicheForm.slide_count" min="2" max="6" class="w-full px-2.5 py-2 rounded-lg border border-slate-200">
+                        </div>
+                        <div>
+                            <label class="font-semibold text-slate-700 block mb-1">Rasio Canvas</label>
+                            <select x-model="editNicheForm.aspect_ratio" class="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white">
+                                <option value="4:5">4:5 (IG Feed Portrait)</option>
+                                <option value="1:1">1:1 (Square)</option>
+                                <option value="9:16">9:16 (Story / Reels)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 items-end">
+                        <div>
+                            <label class="font-semibold text-slate-700 block mb-1">Posisi Logo</label>
+                            <select x-model="editNicheForm.logo_position" class="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white">
+                                <option value="top-left">Kiri Atas</option>
+                                <option value="top-right">Kanan Atas</option>
+                                <option value="bottom-left">Kiri Bawah</option>
+                                <option value="bottom-right">Kanan Bawah</option>
+                                <option value="none">Tanpa Logo</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="font-semibold text-slate-700 block mb-1">Tinggi Logo (px)</label>
+                            <input type="number" x-model="editNicheForm.logo_height" min="24" max="100" class="w-full px-2.5 py-2 rounded-lg border border-slate-200">
+                        </div>
+                        <label class="flex items-center gap-2 pb-2 cursor-pointer font-semibold text-slate-700">
+                            <input type="checkbox" x-model="editNicheForm.show_banner" class="rounded text-teal-600">
+                            Tampilkan Banner Bawah
+                        </label>
+                    </div>
+                </div>
+                <div>
+                    <label class="font-semibold text-slate-700 block mb-1">Upload Logo PNG Baru (Opsional)</label>
+                    <input type="file" x-ref="editWsLogoInput" accept="image/png,image/jpeg" class="w-full text-xs">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="openEditNicheModal = false" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold">Batal</button>
+                    <button type="submit" :disabled="savingNiche" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold disabled:opacity-50">
+                        <span x-text="savingNiche ? 'Menyimpan...' : 'Simpan Pengaturan'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- New Workspace Modal -->
+    <div x-show="openNewWsModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div @click.away="openNewWsModal = false" class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-slate-900">Tambah Workspace Baru</h3>
+                <button @click="openNewWsModal = false" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
+            </div>
+
+            <form @submit.prevent="submitNewWorkspace" class="space-y-3 text-xs">
+                <div>
+                    <label class="font-semibold text-slate-700 block mb-1">Nama Brand / Workspace *</label>
+                    <input type="text" x-model="newWs.name" required placeholder="cth: OSEE Academy"
+                        class="w-full px-3 py-2 rounded-lg border border-slate-200">
+                </div>
+                <div>
+                    <label class="font-semibold text-slate-700 block mb-1">Niche & Target Audiens *</label>
+                    <input type="text" x-model="newWs.niche" required placeholder="cth: Kursus IELTS, Beasiswa Eropa, Mahasiswa"
+                        class="w-full px-3 py-2 rounded-lg border border-slate-200">
+                </div>
+                <div>
+                    <label class="font-semibold text-slate-700 block mb-1">Query Weekly Trends (pisahkan koma)</label>
+                    <input type="text" x-model="newWs.trend_queries" placeholder="cth: beasiswa eropa, tes IELTS, kuliah luar negeri"
+                        class="w-full px-3 py-2 rounded-lg border border-slate-200">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="font-semibold text-slate-700 block mb-1">Aidelly Workspace ID *</label>
+                        <input type="text" x-model="newWs.aidelly_workspace_id" required placeholder="UUID Workspace Aidelly"
+                            class="w-full px-3 py-2 rounded-lg border border-slate-200">
+                    </div>
+                    <div>
+                        <label class="font-semibold text-slate-700 block mb-1">Instagram Account ID</label>
+                        <input type="text" x-model="newWs.instagram_account_id" placeholder="ID Akun IG Aidelly"
+                            class="w-full px-3 py-2 rounded-lg border border-slate-200">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="font-semibold text-slate-700 block mb-1">Warna Banner</label>
+                        <input type="color" x-model="newWs.banner_bg" class="w-full h-9 rounded-lg border border-slate-200 cursor-pointer">
+                    </div>
+                    <div>
+                        <label class="font-semibold text-slate-700 block mb-1">Hari (0=Sen..6=Min)</label>
+                        <input type="text" x-model="newWs.schedule_days" placeholder="0,2,4"
+                            class="w-full px-3 py-2 rounded-lg border border-slate-200">
+                    </div>
+                    <div>
+                        <label class="font-semibold text-slate-700 block mb-1">Jam (WIB)</label>
+                        <input type="number" x-model="newWs.schedule_hour" min="0" max="23"
+                            class="w-full px-3 py-2 rounded-lg border border-slate-200">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5">
+                    <input type="text" x-model="newWs.wa" placeholder="No. WA" class="px-3 py-2 rounded-lg border border-slate-200">
+                    <input type="text" x-model="newWs.web" placeholder="Website" class="px-3 py-2 rounded-lg border border-slate-200">
+                    <input type="text" x-model="newWs.ig" placeholder="@instagram" class="px-3 py-2 rounded-lg border border-slate-200">
+                </div>
+                <div>
+                    <label class="font-semibold text-slate-700 block mb-1">Logo PNG (Opsional)</label>
+                    <input type="file" x-ref="wsLogoInput" accept="image/png,image/jpeg" class="w-full text-xs">
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="openNewWsModal = false" class="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold">Batal</button>
+                    <button type="submit" :disabled="creatingWs" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold disabled:opacity-50">
+                        <span x-text="creatingWs ? 'Menyimpan...' : 'Simpan Workspace'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function studioApp() {
+            return {
+                selectedWs: {{ selected_ws|tojson }},
+                currentNiche: {{ current_ws.niche|tojson }},
+                preferredModel: {{ preferred_model|tojson }},
+                history: {{ history|tojson }},
+                trendingAngles: {{ trending_angles|tojson }},
+                holidayAngles: {{ holiday_angles|tojson }},
+                trendsMeta: {{ weekly_trends|tojson }},
+                pausedQueue: {{ paused_queue|tojson }},
+
+                rightTab: 'trending',
+                showManual: false,
+                generating: false,
+                renderingImage: false,
+                scheduling: false,
+                refreshingTrends: false,
+                resumingQueue: false,
+                creatingWs: false,
+                savingNiche: false,
+                openNewWsModal: false,
+                openEditNicheModal: false,
+
+                editNicheForm: {
+                    name: {{ current_ws.name|tojson }},
+                    niche: {{ current_ws.niche|tojson }},
+                    trend_queries: {{ (current_ws.trend_queries or [])|join(', ')|tojson }},
+                    aidelly_workspace_id: {{ current_ws.id|tojson }},
+                    instagram_account_id: {{ (current_ws.accounts or {}).get('instagram', '')|tojson }},
+                    facebook_account_id: {{ (current_ws.accounts or {}).get('facebook', '')|tojson }},
+                    banner_bg: {{ ((current_ws.visual or {}).get('banner_bg') or (current_ws.visual or {}).get('bg_bottom_blue') or (current_ws.visual or {}).get('headline_red') or '#00A884')|tojson }},
+                    schedule_days: {{ (current_ws.schedule_slots or [])|map(attribute='day_of_week')|join(',')|tojson }},
+                    schedule_hour: {{ ((current_ws.schedule_slots or [{}])[0].get('hour', 10))|tojson }},
+                    wa: {{ (current_ws.contact or {}).get('wa', '')|tojson }},
+                    web: {{ (current_ws.contact or {}).get('web', '')|tojson }},
+                    ig: {{ (current_ws.contact or {}).get('ig', '')|tojson }},
+                    post_format: {{ (current_ws.visual or {}).get('post_format', 'single')|tojson }},
+                    slide_count: {{ (current_ws.visual or {}).get('slide_count', 4)|tojson }},
+                    aspect_ratio: {{ (current_ws.visual or {}).get('aspect_ratio', '4:5')|tojson }},
+                    logo_position: {{ (current_ws.visual or {}).get('logo_position', 'top-left')|tojson }},
+                    logo_height: {{ (current_ws.visual or {}).get('logo_height', 48)|tojson }},
+                    show_banner: {{ (current_ws.visual or {}).get('show_banner', True)|tojson }}
+                },
+
+                activeDraft: null,
+                modalDraft: null,
+                countdownText: '-',
+                toast: { show: false, message: '', type: 'success' },
+
+                form: { keyword: '', headline: '', subheadline: '', bullet1: '', bullet2: '', bullet3: '', bullet4: '', cta: '' },
+                newWs: {
+                    name: '', niche: '', trend_queries: '', aidelly_workspace_id: '',
+                    instagram_account_id: '', banner_bg: '#00A884', schedule_days: '0,2,4',
+                    schedule_hour: 10, wa: '', web: '', ig: ''
+                },
+
+                init() {
+                    this.updateCountdown();
+                    setInterval(() => this.updateCountdown(), 1000);
+                },
+
+                notify(message, type = 'success') {
+                    this.toast = { show: true, message, type };
+                    setTimeout(() => { this.toast.show = false; }, 5000);
+                },
+
+                get hasPausedQuota() {
+                    return this.pausedQueue.some(q => q.status === 'PAUSED_QUOTA');
+                },
+
+                updateCountdown() {
+                    const quotaJob = this.pausedQueue.find(q => q.status === 'PAUSED_QUOTA' && q.resume_at_wib && q.resume_at_wib !== '-');
+                    if (!quotaJob) { this.countdownText = '-'; return; }
+                    const targetStr = quotaJob.resume_at_wib.replace(' ', 'T');
+                    const diff = new Date(targetStr) - new Date();
+                    if (diff <= 0) { this.countdownText = 'Siap di-resume'; return; }
+                    const hrs = Math.floor(diff / 3600000);
+                    const mins = Math.floor((diff % 3600000) / 60000);
+                    const secs = Math.floor((diff % 60000) / 1000);
+                    this.countdownText = `${hrs}j ${mins}m ${secs}d`;
+                },
+
+                applyIdea(t) {
+                    this.form.keyword = t.suggested_keyword || t.trend || t.holiday_name || t.holiday || '';
+                    this.form.headline = t.suggested_headline || '';
+                    this.form.subheadline = t.suggested_subheadline || '';
+                    this.form.cta = t.cta || '';
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    this.notify('Ide diterapkan ke form!');
+                },
+
+                applyHoliday(kw, hl, sub, cta) {
+                    this.form.keyword = kw;
+                    this.form.headline = hl;
+                    this.form.subheadline = sub;
+                    this.form.cta = cta;
+                    this.notify('Ide hari besar diterapkan!');
+                },
+
+                async submitGenerate() {
+                    this.generating = true;
+                    try {
+                        const fd = new FormData();
+                        fd.append('workspace', this.selectedWs);
+                        fd.append('custom_keyword', this.form.keyword);
+                        fd.append('headline', this.form.headline);
+                        fd.append('subheadline', this.form.subheadline);
+                        fd.append('bullet1', this.form.bullet1);
+                        fd.append('bullet2', this.form.bullet2);
+                        fd.append('bullet3', this.form.bullet3);
+                        fd.append('bullet4', this.form.bullet4);
+                        fd.append('cta', this.form.cta);
+
+                        const res = await fetch('/api/generate', { method: 'POST', body: fd });
+                        const data = await res.json();
+                        if (data.quota_exhausted || data.waiting_agent) {
+                            this.pausedQueue.unshift(data.queue_job);
+                            this.rightTab = 'queue';
+                            this.notify(data.message, data.quota_exhausted ? 'error' : 'success');
+                            return;
+                        }
+                        if (!res.ok || !data.success) {
+                            this.notify(data.error || 'Gagal generate konten', 'error');
+                            return;
+                        }
+                        this.activeDraft = data.item;
+                        this.history.unshift(data.item);
+                        this.notify('Konten berhasil di-generate!');
+                    } catch (e) {
+                        this.notify('Error koneksi: ' + e.message, 'error');
+                    } finally {
+                        this.generating = false;
+                    }
+                },
+
+                async generateImage(itemId) {
+                    this.renderingImage = true;
+                    try {
+                        const fd = new FormData();
+                        fd.append('item_id', itemId);
+                        const res = await fetch('/api/generate-image', { method: 'POST', body: fd });
+                        const data = await res.json();
+                        if (!res.ok || !data.success) {
+                            this.notify(data.error || 'Gagal render gambar', 'error');
+                            return;
+                        }
+                        const url = data.image_url + '?t=' + Date.now();
+                        const urls = (data.image_urls || [data.image_url]).map(u => u + '?t=' + Date.now());
+                        if (this.activeDraft?.id === itemId) { this.activeDraft.image_url = url; this.activeDraft.image_urls = urls; this.activeDraft.status = 'IMAGE_READY'; }
+                        if (this.modalDraft?.id === itemId) { this.modalDraft.image_url = url; this.modalDraft.image_urls = urls; this.modalDraft.status = 'IMAGE_READY'; }
+                        const h = this.history.find(x => x.id === itemId);
+                        if (h) { h.image_url = url; h.image_urls = urls; h.status = 'IMAGE_READY'; }
+                        this.notify(urls.length > 1 ? `Carousel ${urls.length} slide berhasil di-render!` : 'Gambar berhasil di-render!');
+                    } finally {
+                        this.renderingImage = false;
+                    }
+                },
+
+                async scheduleNow(itemId) {
+                    this.scheduling = true;
+                    try {
+                        const fd = new FormData();
+                        fd.append('item_id', itemId);
+                        const res = await fetch('/api/schedule-now', { method: 'POST', body: fd });
+                        const data = await res.json();
+                        if (!res.ok || !data.success) {
+                            this.notify(data.error || 'Gagal menjadwalkan ke Aidelly', 'error');
+                            return;
+                        }
+                        if (this.activeDraft?.id === itemId) { this.activeDraft.status = 'SCHEDULED_ON_AIDELLY'; }
+                        if (this.modalDraft?.id === itemId) { this.modalDraft.status = 'SCHEDULED_ON_AIDELLY'; }
+                        const h = this.history.find(x => x.id === itemId);
+                        if (h) { h.status = 'SCHEDULED_ON_AIDELLY'; h.scheduled_at = data.scheduled_at; }
+                        this.notify('Terjadwal di Aidelly: ' + data.scheduled_at);
+                    } finally {
+                        this.scheduling = false;
+                    }
+                },
+
+                async refreshTrends() {
+                    this.refreshingTrends = true;
+                    try {
+                        const res = await fetch('/api/trending/refresh?ws=' + encodeURIComponent(this.selectedWs), { method: 'POST' });
+                        const data = await res.json();
+                        if (data.success) {
+                            this.trendingAngles = data.recommended_angles || [];
+                            this.trendsMeta.display_date = data.updated_at;
+                            this.notify(`Ditemukan ${this.trendingAngles.length} tren relevan untuk niche ini.`);
+                        }
+                    } finally {
+                        this.refreshingTrends = false;
+                    }
+                },
+
+                async resumeQueue(jobId = '') {
+                    this.resumingQueue = true;
+                    try {
+                        const fd = new FormData();
+                        fd.append('job_id', jobId);
+                        const res = await fetch('/api/queue/resume', { method: 'POST', body: fd });
+                        const data = await res.json();
+                        if (data.success) {
+                            const r = data.result;
+                            this.notify(`Resume selesai: ${r.processed} berhasil, ${r.failed} gagal.`);
+                            setTimeout(() => location.reload(), 900);
+                        }
+                    } finally {
+                        this.resumingQueue = false;
+                    }
+                },
+
+                async deleteQueueJob(jobId) {
+                    await fetch('/api/queue/' + encodeURIComponent(jobId), { method: 'DELETE' });
+                    this.pausedQueue = this.pausedQueue.filter(q => q.id !== jobId);
+                },
+
+                async submitEditNiche() {
+                    this.savingNiche = true;
+                    try {
+                        const fd = new FormData();
+                        Object.entries(this.editNicheForm).forEach(([k, v]) => fd.append(k, v ?? ''));
+                        const file = this.$refs.editWsLogoInput?.files?.[0];
+                        if (file) fd.append('logo_file', file);
+
+                        const res = await fetch('/api/workspaces/' + encodeURIComponent(this.selectedWs) + '/settings', { method: 'POST', body: fd });
+                        const data = await res.json();
+                        if (!res.ok || !data.success) {
+                            this.notify(data.error || 'Gagal menyimpan pengaturan', 'error');
+                            return;
+                        }
+                        this.currentNiche = data.workspace.niche;
+                        this.trendingAngles = data.recommended_angles || [];
+                        this.trendsMeta.display_date = data.trends?.display_date || '-';
+                        this.openEditNicheModal = false;
+                        this.rightTab = 'trending';
+                        this.notify('Pengaturan workspace disimpan & Weekly Trends diperbarui!');
+                    } finally {
+                        this.savingNiche = false;
+                    }
+                },
+
+                async submitNewWorkspace() {
+                    this.creatingWs = true;
+                    try {
+                        const fd = new FormData();
+                        Object.entries(this.newWs).forEach(([k, v]) => fd.append(k, v));
+                        const file = this.$refs.wsLogoInput?.files?.[0];
+                        if (file) fd.append('logo_file', file);
+
+                        const res = await fetch('/api/workspaces', { method: 'POST', body: fd });
+                        const data = await res.json();
+                        if (!res.ok || !data.success) {
+                            this.notify(data.error || 'Gagal membuat workspace', 'error');
+                            return;
+                        }
+                        location.href = '/?ws=' + encodeURIComponent(data.slug);
+                    } finally {
+                        this.creatingWs = false;
+                    }
+                },
+
+                async deleteWorkspace(slug) {
+                    if (!confirm(`Hapus workspace "${slug}"?`)) return;
+                    const res = await fetch('/api/workspaces/' + encodeURIComponent(slug), { method: 'DELETE' });
+                    if (res.ok) location.href = '/';
+                },
+
+                openDraftModal(item) { this.modalDraft = item; },
+                copyText(txt) {
+                    if (!txt) return;
+                    navigator.clipboard.writeText(txt);
+                    this.notify('Teks disalin!');
+                }
+            };
+        }
+    </script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 import os
 import re
 from PIL import Image, ImageOps
-from .config import LOGO_DIR, DOWNLOADS_DIR, WORKSPACES, BASE_DIR
+from .config import LOGO_DIR, DOWNLOADS_DIR, get_workspace, BASE_DIR
 
 ASSETS_DIR = os.path.join(BASE_DIR, 'assets')
 
@@ -216,7 +216,7 @@ def resolve_visual_base(workspace_key, keyword="", topic="", index=0, exclude_fi
 
     catalog = VISUAL_CATALOG.get(workspace_key, [])
     if not catalog:
-        return default_map.get(workspace_key), True
+        return default_map.get(workspace_key, default_map['osee-digital']), True
 
     # Filter catalog items to those whose files actually exist on disk, checking bundled assets
     valid_items = []
@@ -233,7 +233,7 @@ def resolve_visual_base(workspace_key, keyword="", topic="", index=0, exclude_fi
                 valid_items.append(item_copy)
 
     if not valid_items:
-        def_file = default_map.get(workspace_key)
+        def_file = default_map.get(workspace_key, default_map['osee-digital'])
         return def_file, True
 
     exclude_set = set(exclude_files or [])
@@ -288,57 +288,105 @@ def resolve_visual_base(workspace_key, keyword="", topic="", index=0, exclude_fi
 # COMPOSITE ENGINE (Strict Brand Layout, Typography, & Official Logo Stamping)
 # ==============================================================================
 
+def _hex_to_rgb(hex_str, default=(0, 168, 132)):
+    try:
+        h = hex_str.lstrip('#')
+        return tuple(int(h[i:i+2], 16) for i in (0, 2, 4))
+    except Exception:
+        return default
+
+
+def _get_target_size(aspect_ratio='4:5'):
+    mapping = {
+        '4:5': (1080, 1350),
+        '1:1': (1080, 1080),
+        '9:16': (1080, 1920),
+    }
+    return mapping.get(aspect_ratio, (1080, 1350))
+
+
+def _load_font(size=28):
+    from PIL import ImageFont
+    font_candidates = [
+        os.path.join(ASSETS_DIR, 'fonts', 'segoeuib.ttf'),
+        os.path.join(ASSETS_DIR, 'fonts', 'arialbd.ttf'),
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+        '/usr/share/fonts/truetype/freefont/FreeSansBold.ttf',
+        r'C:\Windows\Fonts\segoeuib.ttf',
+        r'C:\Windows\Fonts\arialbd.ttf',
+    ]
+    for fc in font_candidates:
+        if os.path.exists(fc):
+            try:
+                return ImageFont.truetype(fc, size)
+            except Exception:
+                pass
+    return ImageFont.load_default()
+
+
+def _place_logo(base_img, logo_img, position='top-left', canvas_size=(1080, 1350), banner_h=0, margin=55):
+    if position == 'none' or logo_img is None:
+        return
+    cw, ch = canvas_size
+    lw, lh = logo_img.size
+    if position == 'top-right':
+        x, y = cw - lw - margin, margin
+    elif position == 'bottom-left':
+        x, y = margin, ch - banner_h - lh - margin
+    elif position == 'bottom-right':
+        x, y = cw - lw - margin, ch - banner_h - lh - margin
+    else:  # top-left
+        x, y = margin, margin
+    base_img.paste(logo_img, (max(0, x), max(0, y)), logo_img)
+
+
 def composite_post_image(workspace_key, base_image_path, content_type='toefl', stamp_footer=None, output_filename=None):
-    ws = WORKSPACES.get(workspace_key)
+    ws = get_workspace(workspace_key)
     if not ws:
         raise ValueError(f"Unknown workspace key: {workspace_key}")
     
     if not os.path.exists(base_image_path):
         raise FileNotFoundError(f"Base image not found: {base_image_path}")
 
-    base_raw = Image.open(base_image_path).convert('RGB')
-    base_img = proportional_fit(base_raw, (1080, 1350)).convert('RGBA')
     vis = ws['visual']
+    target_size = _get_target_size(vis.get('aspect_ratio', '4:5'))
+    cw, ch = target_size
+    logo_pos = vis.get('logo_position', 'top-left')
+    logo_h = int(vis.get('logo_height', 48) or 48)
+    show_banner = vis.get('show_banner', True)
 
-    # For osee-digital, render the crisp brand horizontal bottom banner ONLY if not already present
+    base_raw = Image.open(base_image_path).convert('RGB')
+    base_img = proportional_fit(base_raw, target_size).convert('RGBA')
+
+    # For osee-digital & custom workspaces, render the crisp brand horizontal bottom banner ONLY if enabled & not already present
     if not vis.get('has_stamped_logos'):
-        # Check if base image already contains the green contact footer (e.g. from OSEE_Digital_September library)
-        # Sample bottom center pixel at y=1280
-        sample_bottom = base_img.getpixel((540, 1280))
-        # If green channel is high (>120) and red is low (<60), it already has the master footer banner
+        sample_y = min(ch - 70, 1280)
+        sample_bottom = base_img.getpixel((cw // 2, sample_y))
         already_has_banner = (sample_bottom[1] > 120 and sample_bottom[0] < 60)
-        
-        if vis.get('has_custom_banner') and not already_has_banner:
-            from PIL import ImageDraw, ImageFont
-            banner_h = vis.get('banner_height', 70)
-            banner = Image.new('RGB', (1080, banner_h), (0, 168, 132))
+        banner_h = vis.get('banner_height', 70) if (vis.get('has_custom_banner') and show_banner) else 0
+
+        if vis.get('has_custom_banner') and show_banner and not already_has_banner:
+            from PIL import ImageDraw
+            banner_rgb = _hex_to_rgb(vis.get('banner_bg', '#00A884'))
+            banner = Image.new('RGB', (cw, banner_h), banner_rgb)
             draw = ImageDraw.Draw(banner)
-            font = None
-            font_candidates = [
-                os.path.join(ASSETS_DIR, 'fonts', 'segoeuib.ttf'),
-                os.path.join(ASSETS_DIR, 'fonts', 'arialbd.ttf'),
-                '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-                '/usr/share/fonts/truetype/freefont/FreeSansBold.ttf',
-                r'C:\Windows\Fonts\segoeuib.ttf',
-                r'C:\Windows\Fonts\arialbd.ttf'
-            ]
-            for fc in font_candidates:
-                if os.path.exists(fc):
-                    try:
-                        font = ImageFont.truetype(fc, 25)
-                        break
-                    except Exception:
-                        pass
-            if not font:
-                font = ImageFont.load_default()
+            font = _load_font(25)
             text = vis.get('footer_text', 'Konsultasi Automasi: WA 0856-4359-7072 | oseedigital.id | @osee_digital')
             bbox = draw.textbbox((0, 0), text, font=font)
             tw = bbox[2] - bbox[0]
             th = bbox[3] - bbox[1]
-            tx = (1080 - tw) // 2
+            tx = (cw - tw) // 2
             ty = (banner_h - th) // 2 - bbox[1]
             draw.text((tx, ty), text, font=font, fill=(255, 255, 255))
-            base_img.paste(banner, (0, 1350 - banner_h))
+            base_img.paste(banner, (0, ch - banner_h))
+
+        custom_logo = vis.get('custom_logo_path')
+        if custom_logo and os.path.exists(custom_logo) and logo_pos != 'none':
+            try:
+                c_logo = scale_by_height(crop_transparency(Image.open(custom_logo).convert('RGBA')), logo_h)
+                _place_logo(base_img, c_logo, position=logo_pos, canvas_size=target_size, banner_h=banner_h)
+            except Exception as e:
+                print(f"[image_pipeline] Warning stamping custom logo: {e}")
 
         if not output_filename:
             output_filename = f"{workspace_key.replace('.', '_')}_final.jpg"
@@ -346,25 +394,36 @@ def composite_post_image(workspace_key, base_image_path, content_type='toefl', s
         base_img.convert('RGB').save(out_path, quality=95)
         return out_path
 
-    # Process Header Logos (Top-Left side-by-side with exact proportions)
-    hdr_conf = vis['header']
-    main_logo_file = os.path.join(LOGO_DIR, hdr_conf['main'])
-    main_logo = scale_by_height(crop_transparency(Image.open(main_logo_file)), hdr_conf['height_main'])
+    # Process Header Logos for locked official OSEE brands (respect logo_position='none' if user disables)
+    if logo_pos != 'none':
+        hdr_conf = vis['header']
+        main_logo_file = vis.get('custom_logo_path') if (vis.get('custom_logo_path') and os.path.exists(vis.get('custom_logo_path'))) else os.path.join(LOGO_DIR, hdr_conf['main'])
+        main_logo = scale_by_height(crop_transparency(Image.open(main_logo_file).convert('RGBA')), hdr_conf['height_main'])
 
-    sec_logo_name = hdr_conf['secondary'].get(content_type.lower(), hdr_conf['secondary'].get('toefl'))
-    sec_logo_file = os.path.join(LOGO_DIR, sec_logo_name)
-    sec_logo_img = crop_transparency(Image.open(sec_logo_file))
-    
-    if workspace_key == 'one-stop-english-education' and content_type.lower() == 'toeic':
-        sec_logo_img = convert_to_black(sec_logo_img)
-    
-    sec_logo = scale_by_height(sec_logo_img, hdr_conf['height_sec'])
+        sec_logo_name = hdr_conf['secondary'].get(content_type.lower(), hdr_conf['secondary'].get('toefl'))
+        sec_logo_file = os.path.join(LOGO_DIR, sec_logo_name)
+        sec_logo_img = crop_transparency(Image.open(sec_logo_file).convert('RGBA'))
 
-    hx, hy = hdr_conf['x'], hdr_conf['y']
-    base_img.paste(main_logo, (hx, hy), main_logo)
-    sec_x = hx + main_logo.width + hdr_conf['spacing']
-    sec_y = hy + (main_logo.height - sec_logo.height) // 2
-    base_img.paste(sec_logo, (sec_x, sec_y), sec_logo)
+        if workspace_key == 'one-stop-english-education' and content_type.lower() == 'toeic':
+            sec_logo_img = convert_to_black(sec_logo_img)
+
+        sec_logo = scale_by_height(sec_logo_img, hdr_conf['height_sec'])
+
+        if logo_pos == 'top-right':
+            hx = cw - main_logo.width - sec_logo.width - hdr_conf['spacing'] - 60
+            hy = hdr_conf['y']
+        elif logo_pos == 'bottom-left':
+            hx, hy = hdr_conf['x'], ch - main_logo.height - 110
+        elif logo_pos == 'bottom-right':
+            hx = cw - main_logo.width - sec_logo.width - hdr_conf['spacing'] - 60
+            hy = ch - main_logo.height - 110
+        else:
+            hx, hy = hdr_conf['x'], hdr_conf['y']
+
+        base_img.paste(main_logo, (hx, hy), main_logo)
+        sec_x = hx + main_logo.width + hdr_conf['spacing']
+        sec_y = hy + (main_logo.height - sec_logo.height) // 2
+        base_img.paste(sec_logo, (sec_x, sec_y), sec_logo)
 
     # Auto-detect if footer should be stamped (prevent double contact info if base already has it)
     if stamp_footer is None:
@@ -399,3 +458,117 @@ def composite_post_image(workspace_key, base_image_path, content_type='toefl', s
     out_path = os.path.join(DOWNLOADS_DIR, output_filename)
     base_img.convert('RGB').save(out_path, quality=95)
     return out_path
+
+
+def _wrap_text(draw, text, font, max_width):
+    words = (text or "").split()
+    lines, cur = [], ""
+    for w in words:
+        test = f"{cur} {w}".strip()
+        bbox = draw.textbbox((0, 0), test, font=font)
+        if bbox[2] - bbox[0] <= max_width:
+            cur = test
+        else:
+            if cur:
+                lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def composite_carousel_images(workspace_key, base_image_path, content_data, output_prefix, content_type='toefl', stamp_footer=None):
+    """Render multi-slide carousel images: Slide 1 cover + Slide 2..N bullet/CTA slides."""
+    from PIL import ImageDraw
+
+    ws = get_workspace(workspace_key)
+    if not ws:
+        raise ValueError(f"Unknown workspace key: {workspace_key}")
+
+    vis = ws.get('visual') or {}
+    slide_count = max(2, min(6, int(vis.get('slide_count', 4) or 4)))
+    target_size = _get_target_size(vis.get('aspect_ratio', '4:5'))
+    cw, ch = target_size
+    accent_hex = vis.get('banner_bg') or vis.get('bg_bottom_blue') or vis.get('headline_red') or '#00A884'
+    accent_rgb = _hex_to_rgb(accent_hex)
+    logo_pos = vis.get('logo_position', 'top-left')
+    logo_h = int(vis.get('logo_height', 44) or 44)
+    show_banner = vis.get('show_banner', True)
+
+    # Slide 1: Cover
+    slide1_name = f"{output_prefix}_slide1.jpg"
+    slide_paths = [
+        composite_post_image(
+            workspace_key,
+            base_image_path,
+            content_type=content_type,
+            stamp_footer=stamp_footer,
+            output_filename=slide1_name,
+        )
+    ]
+
+    bullets = content_data.get('bullet_points') or []
+    cta = content_data.get('cta') or ''
+    slides_content = []
+    for idx, b in enumerate(bullets[: max(1, slide_count - 2)], start=1):
+        slides_content.append((f"POIN {idx}", b))
+    slides_content.append(("LANGKAH SELANJUTNYA", cta or content_data.get('headline', '')))
+    slides_content = slides_content[: slide_count - 1]
+
+    # Resolve optional logo for slides
+    logo_img = None
+    if logo_pos != 'none':
+        custom_logo = vis.get('custom_logo_path')
+        hdr_main = (vis.get('header') or {}).get('main')
+        logo_candidate = custom_logo if (custom_logo and os.path.exists(custom_logo)) else (os.path.join(LOGO_DIR, hdr_main) if hdr_main else None)
+        if logo_candidate and os.path.exists(logo_candidate):
+            try:
+                logo_img = scale_by_height(crop_transparency(Image.open(logo_candidate).convert('RGBA')), logo_h)
+            except Exception:
+                logo_img = None
+
+    title_font = _load_font(44)
+    body_font = _load_font(54)
+    badge_font = _load_font(28)
+    footer_font = _load_font(24)
+
+    for idx, (label, body_txt) in enumerate(slides_content, start=2):
+        canvas = Image.new('RGBA', target_size, (255, 255, 255, 255))
+        draw = ImageDraw.Draw(canvas)
+
+        # Top accent bar
+        draw.rectangle([0, 0, cw, 20], fill=accent_rgb)
+
+        # Slide badge
+        draw.rounded_rectangle([70, 150, 420, 210], radius=14, fill=accent_rgb)
+        draw.text((95, 164), f"{label} • {idx}/{len(slides_content)+1}", font=badge_font, fill=(255, 255, 255))
+
+        # Headline context
+        hl_lines = _wrap_text(draw, content_data.get('headline', ''), title_font, cw - 140)
+        y_cursor = 260
+        for line in hl_lines[:2]:
+            draw.text((70, y_cursor), line, font=title_font, fill=accent_rgb)
+            y_cursor += 58
+
+        # Main slide body
+        y_cursor += 40
+        body_lines = _wrap_text(draw, body_txt, body_font, cw - 140)
+        for line in body_lines[:7]:
+            draw.text((70, y_cursor), line, font=body_font, fill=(17, 24, 39))
+            y_cursor += 72
+
+        banner_h = 70 if show_banner else 0
+        if show_banner:
+            draw.rectangle([0, ch - banner_h, cw, ch], fill=accent_rgb)
+            ft = vis.get('footer_text') or f"{ws.get('name', '')} | {(ws.get('contact') or {}).get('web', '')}"
+            fb = draw.textbbox((0, 0), ft, font=footer_font)
+            draw.text(((cw - (fb[2] - fb[0])) // 2, ch - banner_h + 20), ft, font=footer_font, fill=(255, 255, 255))
+
+        if logo_img:
+            _place_logo(canvas, logo_img, position=logo_pos, canvas_size=target_size, banner_h=banner_h)
+
+        out_slide = os.path.join(DOWNLOADS_DIR, f"{output_prefix}_slide{idx}.jpg")
+        canvas.convert('RGB').save(out_slide, quality=95)
+        slide_paths.append(out_slide)
+
+    return slide_paths

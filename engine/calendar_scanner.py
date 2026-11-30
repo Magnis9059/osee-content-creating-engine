@@ -3,7 +3,7 @@ import calendar
 import urllib.request
 import json
 import ssl
-from .config import AIDELLY_TOKEN, AIDELLY_BASE_URL, WORKSPACES
+from .config import AIDELLY_TOKEN, AIDELLY_BASE_URL, get_workspace
 
 def get_next_month(target_year=None, target_month=None):
     now = datetime.datetime.now()
@@ -19,7 +19,7 @@ def get_next_month(target_year=None, target_month=None):
     return now.year, now.month
 
 def generate_monthly_slots(workspace_key, target_year=None, target_month=None):
-    ws = WORKSPACES.get(workspace_key)
+    ws = get_workspace(workspace_key)
     if not ws:
         raise ValueError(f"Unknown workspace key: {workspace_key}")
     
@@ -56,7 +56,7 @@ def get_upcoming_schedule_slots(workspace_key, days_ahead=7, skip_past_hours=1):
     Menghasilkan slot jadwal yang valid ke depan (future slots) mulai dari sekarang.
     Secara otomatis memilih jam upload optimal sesuai niche setting workspace.
     """
-    ws = WORKSPACES.get(workspace_key)
+    ws = get_workspace(workspace_key)
     if not ws:
         raise ValueError(f"Unknown workspace key: {workspace_key}")
 
@@ -98,7 +98,7 @@ def get_existing_scheduled_posts(workspace_key):
         return cached['data']
 
     ctx = ssl.create_default_context()
-    ws_conf = WORKSPACES.get(workspace_key)
+    ws_conf = get_workspace(workspace_key)
     ws_id = ws_conf['id'] if ws_conf else workspace_key
 
     try:
