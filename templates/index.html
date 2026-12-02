@@ -848,8 +848,16 @@
                         const data = await res.json();
                         if (data.success) {
                             const r = data.result;
+                            if (r.needs_agent) {
+                                this.notify('GEMINI_API_KEY belum diisi — antrean WAITING_AGENT diproses via Antigravity di chat ("proses antrean").', 'error');
+                                return;
+                            }
+                            if (r.quota_hit && r.processed === 0) {
+                                this.notify('Kuota model masih limit. Antrean tetap disimpan (PAUSED_QUOTA).', 'error');
+                                return;
+                            }
                             this.notify(`Resume selesai: ${r.processed} berhasil, ${r.failed} gagal.`);
-                            setTimeout(() => location.reload(), 900);
+                            if (r.processed > 0) setTimeout(() => location.reload(), 900);
                         }
                     } finally {
                         this.resumingQueue = false;

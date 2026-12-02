@@ -86,11 +86,12 @@ def _create_draft_from_ai_result(workspace: str, keyword: str, ai_res: dict) -> 
 
 
 def process_quota_queue(target_job_id: Optional[str] = None, force: bool = False) -> dict:
-    """Memproses antrean PAUSED_QUOTA yang sudah melewati waktu reset (atau dipaksa manual)."""
+    """Memproses antrean PAUSED_QUOTA (dan WAITING_AGENT saat manual force=True jika GEMINI_API_KEY sudah diisi)."""
     now = datetime.datetime.now()
-    jobs = list_quota_queue(status="PAUSED_QUOTA")
+    allowed_statuses = ("PAUSED_QUOTA", "WAITING_AGENT") if force else ("PAUSED_QUOTA",)
+    jobs = [j for j in list_quota_queue() if j.get("status") in allowed_statuses]
     processed, failed, skipped = 0, 0, 0
-    quota_hit = False
+    quota_hit, needs_agent = False, False
 
     for job in jobs:
         if target_job_id and job["id"] != target_job_id:
@@ -115,6 +116,10 @@ def process_quota_queue(target_job_id: Optional[str] = None, force: bool = False
             _create_draft_from_ai_result(job["workspace"], payload.get("custom_keyword", ""), ai_res)
             update_quota_job(job["id"], "COMPLETED", "")
             processed += 1
+        except GeminiNotConfiguredError:
+            update_quota_job(job["id"], "WAITING_AGENT", "Menunggu diproses oleh Antigravity (GEMINI_API_KEY kosong).")
+            needs_agent = True
+            break
         except QuotaExhaustedError as qe:
             next_reset = get_next_quota_reset_wib().strftime("%Y-%m-%d %H:%M:%S")
             update_quota_job(job["id"], "PAUSED_QUOTA", f"Kuota masih limit. Auto-resume: {next_reset} WIB ({qe})")
@@ -124,7 +129,7 @@ def process_quota_queue(target_job_id: Optional[str] = None, force: bool = False
             update_quota_job(job["id"], "FAILED", str(e))
             failed += 1
 
-    return {"processed": processed, "failed": failed, "skipped": skipped, "quota_hit": quota_hit}
+    return {"processed": processed, "failed": failed, "skipped": skipped, "quota_hit": quota_hit, "needs_agent": needs_agent}
 
 
 @app.on_event("startup")

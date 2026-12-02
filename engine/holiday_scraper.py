@@ -1,8 +1,45 @@
+import re
 import datetime
 import requests
-from bs4 import BeautifulSoup
 
 _HOLIDAYS_CACHE = {}
+GOOGLE_ID_HOLIDAY_ICS = "https://calendar.google.com/calendar/ical/id.indonesian%23holiday%40group.v.calendar.google.com/public/basic.ics"
+
+
+def _fetch_google_calendar_holidays(year: int, month: int) -> list[dict]:
+    """Ambil hari libur resmi & keagamaan Indonesia secara live dari Google Calendar Public ICS."""
+    results = []
+    try:
+        resp = requests.get(GOOGLE_ID_HOLIDAY_ICS, timeout=5)
+        if resp.status_code != 200:
+            return results
+        # Unfold RFC 5545 folded lines
+        text = re.sub(r"\r?\n[ \t]", "", resp.text)
+        events = re.findall(r"BEGIN:VEVENT(.*?)END:VEVENT", text, flags=re.DOTALL)
+        for ev in events:
+            m_date = re.search(r"DTSTART(?:;VALUE=DATE)?:(\d{4})(\d{2})(\d{2})", ev)
+            m_sum = re.search(r"SUMMARY:(.+)", ev)
+            m_desc = re.search(r"DESCRIPTION:(.+)", ev)
+            if not (m_date and m_sum):
+                continue
+            y, m, d = int(m_date.group(1)), int(m_date.group(2)), int(m_date.group(3))
+            if y == year and (month == 0 or m == month):
+                summary = m_sum.group(1).strip()
+                desc = (m_desc.group(1).strip().lower() if m_desc else "")
+                is_national = "cuti bersama" not in summary.lower() and "observance" not in desc
+                results.append({
+                    "date": f"{y:04d}-{m:02d}-{d:02d}",
+                    "day": d,
+                    "month": m,
+                    "year": y,
+                    "name": summary,
+                    "is_national_holiday": is_national,
+                    "category": "Hari Libur Nasional" if "libur" in desc or is_national else "Hari Peringatan",
+                })
+    except Exception as e:
+        print(f"[holiday_scraper] Warning fetch Google Calendar ICS: {e}")
+    return results
+
 
 def get_indonesian_holidays(year: int = None, month: int = None):
     now = datetime.datetime.now()
@@ -15,32 +52,8 @@ def get_indonesian_holidays(year: int = None, month: int = None):
     if cache_key in _HOLIDAYS_CACHE:
         return _HOLIDAYS_CACHE[cache_key]
 
-    holidays = []
-
-    # Source 1: Query public dayoff API
-    try:
-        url = f"https://dayoffapi.vercel.app/api?year={year}"
-        resp = requests.get(url, timeout=1.5)
-        if resp.status_code == 200:
-            data = resp.json()
-            for item in data:
-                # date format: YYYY-MM-DD
-                d_str = item.get('tanggal', '')
-                if d_str:
-                    d_obj = datetime.datetime.strptime(d_str, '%Y-%m-%d').date()
-                    if d_obj.year == year and (month == 0 or d_obj.month == month):
-                        holidays.append({
-                            'date': d_str,
-                            'day': d_obj.day,
-                            'month': d_obj.month,
-                            'year': d_obj.year,
-                            'name': item.get('keterangan', ''),
-                            'is_national_holiday': item.get('is_cuti', False) is False,
-                            'category': 'Hari Libur Nasional'
-                        })
-    except Exception as e:
-        # Silently proceed to fallback
-        pass
+    # Source 1: Live Google Calendar Indonesian Holidays ICS
+    holidays = _fetch_google_calendar_holidays(year, month)
 
     # Source 2: Comprehensive Indonesian Cultural & National Observances (Hari Besar Nasional & Internasional)
     # Sangat esensial untuk kalender konten (Social Media Content Calendar)
@@ -189,6 +202,13 @@ def map_holidays_to_content_ideas(workspace_key: str, holidays: list):
                     "Rekrutmen BUMN",
                     "Amankan sertifikat resmi TOEIC di osee.co.id!"
                 ))
+            elif any(k in name for k in ['natal', 'tahun baru', 'idul', 'imlek', 'nyepi', 'waisak', 'hijriah', 'ibu']):
+                recommended_angles.append(_make_item(
+                    h['name'], date_str,
+                    f"Refleksi {h['name']}: Resolusi Upgrade Karier Global & Target Skor TOEIC/TOEFL Resmi.",
+                    "Momentum Spesial",
+                    "Persiapkan sertifikat resmi ETS di osee.co.id!"
+                ))
 
         elif workspace_key == 'one-stop-english-education':
             if any(k in name for k in ['pendidikan', 'hardiknas', 'buku', 'guru', 'bahasa', 'pemuda', 'pahlawan']):
@@ -198,11 +218,11 @@ def map_holidays_to_content_ideas(workspace_key: str, holidays: list):
                     "Scholarship Hunter",
                     "Konsultasi gratis & daftar tes di One Stop English Education!"
                 ))
-            elif any(k in name for k in ['kartini', 'perempuan', 'ibu']):
+            elif any(k in name for k in ['kartini', 'perempuan', 'ibu', 'natal', 'tahun baru', 'idul', 'hijriah']):
                 recommended_angles.append(_make_item(
                     h['name'], date_str,
-                    f"Spesial {h['name']}: Peluang Emas Beasiswa S2/S3 Luar Negeri Khusus Mahasiswi & Dosen.",
-                    "Women in Academia",
+                    f"Spesial {h['name']}: Peluang Emas & Persiapan Beasiswa S2/S3 Dalam dan Luar Negeri.",
+                    "Beasiswa & Akademis",
                     "Persiapkan skor TOEFL resmi di One Stop English Education!"
                 ))
 
@@ -214,7 +234,7 @@ def map_holidays_to_content_ideas(workspace_key: str, holidays: list):
                     "Transformasi Digital",
                     "Konsultasikan custom software bisnis Anda di oseedigital.id!"
                 ))
-            elif any(k in name for k in ['konsumen', 'harpelnas']):
+            elif any(k in name for k in ['konsumen', 'harpelnas', 'natal', 'tahun baru', 'idul', 'imlek']):
                 recommended_angles.append(_make_item(
                     h['name'], date_str,
                     f"Sambut {h['name']}: Tingkatkan Kecepatan Respon Pelanggan 24/7 dengan AI WhatsApp Bot Otomatis.",
