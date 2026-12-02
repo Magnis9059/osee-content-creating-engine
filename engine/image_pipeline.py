@@ -340,7 +340,25 @@ def _place_logo(base_img, logo_img, position='top-left', canvas_size=(1080, 1350
     base_img.paste(logo_img, (max(0, x), max(0, y)), logo_img)
 
 
-DESIGN_STYLES = ('deep_gradient', 'clean_editorial', 'bento_grid', 'swiss_grid', 'dark_tech')
+DESIGN_STYLES = ('split_photo', 'deep_gradient', 'clean_editorial', 'bento_grid', 'swiss_grid', 'dark_tech')
+CLEAN_PHOTOS_DIR = os.path.join(ASSETS_DIR, 'visuals', 'clean_photos')
+
+
+def _pick_clean_photo(style_index: int = 0) -> str | None:
+    if not os.path.exists(CLEAN_PHOTOS_DIR):
+        return None
+    files = sorted(
+        f for f in os.listdir(CLEAN_PHOTOS_DIR)
+        if f.lower().endswith(('.png', '.jpg', '.jpeg', '.webp'))
+    )
+    if not files:
+        return None
+    females = [f for f in files if 'female' in f.lower()]
+    males = [f for f in files if 'male' in f.lower() and 'female' not in f.lower()]
+    want_female = (style_index % 2 == 0)
+    pool = (females if want_female else males) or files
+    chosen = pool[(style_index // 2) % len(pool)]
+    return os.path.join(CLEAN_PHOTOS_DIR, chosen)
 
 
 def _get_brand_palette(vis: dict):
@@ -379,7 +397,10 @@ def _draw_poster_text_overlay(base_img, vis: dict, content_data: dict, target_si
 
     primary_rgb, accent_rgb, dark_bg = _get_brand_palette(vis)
     style = design_style if design_style in DESIGN_STYLES else DESIGN_STYLES[style_index % len(DESIGN_STYLES)]
-    is_dark_bg = style in ('deep_gradient', 'dark_tech')
+    clean_photo_path = _pick_clean_photo(style_index) if style == 'split_photo' else None
+    if style == 'split_photo' and not clean_photo_path:
+        style = 'deep_gradient'
+    is_dark_bg = style in ('deep_gradient', 'dark_tech') or (style == 'split_photo' and bool(vis.get('bg_bottom_blue')))
 
     margin_x = 68
     max_w = cw - (margin_x * 2)
@@ -387,7 +408,42 @@ def _draw_poster_text_overlay(base_img, vis: dict, content_data: dict, target_si
     y_start = 150 if logo_pos in ('top-left', 'top-right') else 85
 
     # 1. Background & decorative layer per style
-    if style == 'dark_tech':
+    if style == 'split_photo' and clean_photo_path:
+        photo_h = int(ch * 0.46)
+        raw_p = Image.open(clean_photo_path).convert('RGB')
+        top_crop = ImageOps.fit(raw_p, (cw, photo_h), method=Image.Resampling.LANCZOS, centering=(0.5, 0.25)).convert('RGBA')
+        card_bg = primary_rgb if vis.get('bg_bottom_blue') else (255, 255, 255)
+        canvas = Image.new('RGBA', target_size, (card_bg[0], card_bg[1], card_bg[2], 255))
+        canvas.paste(top_crop, (0, 0))
+
+        # Subtle top vignette for crisp white header logo readability
+        if is_dark_bg and logo_pos in ('top-left', 'top-right'):
+            for y in range(0, 140):
+                alpha = int(145 * (1 - y / 140))
+                fdraw.line([(0, y), (cw, y)], fill=(0, 0, 0, alpha))
+
+        # Smooth fade from photo into solid brand card
+        grad_start, grad_end = int(ch * 0.30), int(ch * 0.46)
+        fade = Image.new('RGBA', target_size, (0, 0, 0, 0))
+        fdraw = ImageDraw.Draw(fade)
+        for y in range(grad_start, grad_end + 1):
+            alpha = int(255 * ((y - grad_start) / max(1, grad_end - grad_start)))
+            fdraw.line([(0, y), (cw, y)], fill=(card_bg[0], card_bg[1], card_bg[2], alpha))
+        canvas = Image.alpha_composite(canvas, fade)
+        draw = ImageDraw.Draw(canvas)
+
+        if is_dark_bg:
+            hl_rgb, sub_rgb = (255, 255, 255), accent_rgb
+            card_fill, card_border = (dark_bg[0], dark_bg[1], dark_bg[2], 225), (255, 255, 255, 65)
+            bullet_txt_rgb, num_bg_rgb = (255, 255, 255), accent_rgb
+            num_txt_rgb = (17, 24, 39) if accent_rgb == (255, 160, 0) else (255, 255, 255)
+        else:
+            hl_rgb, sub_rgb = primary_rgb, (51, 65, 85)
+            card_fill, card_border = (248, 250, 252, 255), (226, 232, 240, 255)
+            bullet_txt_rgb, num_bg_rgb, num_txt_rgb = (15, 23, 42), primary_rgb, (255, 255, 255)
+        y_start = int(ch * 0.45)
+
+    elif style == 'dark_tech':
         canvas = Image.new('RGBA', target_size, (15, 23, 42, 255))
         draw = ImageDraw.Draw(canvas)
         for gx in range(0, cw, 90):
