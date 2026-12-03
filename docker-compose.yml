@@ -1,16 +1,15 @@
-version: '3.8'
-
 services:
   osee-content-studio:
     build: .
-    container_name: osee-content-studio
     restart: unless-stopped
-    ports:
-      - "8080:8080"
+    expose:
+      - "8080"
     environment:
-      - PORT=8080
-      - AIDELLY_TOKEN=aidelly_live_CB3CiaBjfAc3pK5sK_bcHP5e489QS6Az
-      - PREFERRED_IMAGE_MODEL=gemini-3.8-flash
+      - PORT=${PORT:-8080}
+      - AIDELLY_TOKEN=${AIDELLY_TOKEN:-aidelly_live_CB3CiaBjfAc3pK5sK_bcHP5e489QS6Az}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - PREFERRED_IMAGE_MODEL=${PREFERRED_IMAGE_MODEL:-gemini-2.5-flash}
     volumes:
       - ./storage:/app/storage
       - ./outputs:/app/outputs
+      - ./assets/logos:/app/assets/logos
